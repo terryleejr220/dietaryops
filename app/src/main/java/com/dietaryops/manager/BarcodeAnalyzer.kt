@@ -52,9 +52,9 @@ class BarcodeAnalyzer(
     var isScanningEnabled: Boolean = true
         private set
 
-    /** 300ms atomic debounce to prevent duplicate reads during a single frame sweep. */
+    /** 3500ms (3.5s) atomic debounce to prevent duplicate scans when holding a box over camera. */
     private val lastScanTimestamp = AtomicLong(0L)
-    private val debounceMillis = 300L
+    private val debounceMillis = 3500L
 
     /** Re-arm the scanner for the next delivery box / next scan session (instant 0ms reset). */
     fun reset() {

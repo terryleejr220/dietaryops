@@ -58,6 +58,25 @@ class ZplGeneratorTest {
     }
 
     @Test
+    fun testZplBatchPrintQuantityCommand() {
+        val deliveryDate = LocalDate.of(2025, 3, 10)
+        val useByDate = LocalDate.of(2025, 3, 15)
+
+        val zpl6 = ZplGenerator.generateLabel(
+            itemName = "Sysco #10 Cans Peas",
+            upc = "074865123401",
+            deliveryDate = deliveryDate,
+            useByDate = useByDate,
+            category = "Canned Goods",
+            quantity = 6,
+            staffInitials = "CV"
+        )
+
+        assertTrue("ZPL must contain hardware print quantity command ^PQ6,0,1,Y", zpl6.contains("^PQ6,0,1,Y"))
+        assertTrue("ZPL must contain left-shifted barcode ^FO30,185", zpl6.contains("^FO30,185"))
+    }
+
+    @Test
     fun testCategoryAndStorageLocationMapping() {
         val deliveryDate = LocalDate.of(2025, 3, 10)
         val useByDate = LocalDate.of(2025, 3, 15)

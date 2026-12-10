@@ -1636,6 +1636,13 @@ fun ReceivingScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                            // 1-Tap Side-by-Side Print Buttons: Case (1) vs Breakdown (N)
+                            val breakdownTickets = prod.effectiveBreakdownTickets
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Button(
                                     onClick = {
                                         val activePrinter = connectedDevice ?: selectedPrinter
@@ -1654,7 +1661,7 @@ fun ReceivingScreen(
                                                 )
                                             } else {
                                                 ZplGenerator.generateLabel(
-                                                    itemName = prod.name,
+                                                    itemName = prod.displayNameForLabel,
                                                     upc = prod.upc,
                                                     deliveryDate = dateCalc.deliveryDate,
                                                     useByDate = dateCalc.useByDate,
@@ -1666,7 +1673,7 @@ fun ReceivingScreen(
                                             printerManager.printDirect(
                                                 activePrinter,
                                                 zpl,
-                                                quantity = labelQuantity
+                                                quantity = 1
                                             ) { _, msg ->
                                                 statusMessage = msg
                                             }
@@ -1679,9 +1686,9 @@ fun ReceivingScreen(
                                         }
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1.1f),
+                                    modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(
-                                        horizontal = 10.dp,
+                                        horizontal = 8.dp,
                                         vertical = 6.dp
                                     )
                                 ) {
@@ -1690,13 +1697,74 @@ fun ReceivingScreen(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        "Print ($labelQuantity)",
+                                        "Case (1)",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+
+                                if (breakdownTickets > 1) {
+                                    Button(
+                                        onClick = {
+                                            val activePrinter = connectedDevice ?: selectedPrinter
+                                            if (activePrinter != null) {
+                                                val zpl = ZplGenerator.generateLabel(
+                                                    itemName = prod.displayNameForLabel,
+                                                    upc = prod.upc,
+                                                    deliveryDate = dateCalc.deliveryDate,
+                                                    useByDate = dateCalc.useByDate,
+                                                    category = prod.category,
+                                                    onHandAmount = state.onHandAmount,
+                                                    staffInitials = settingsManager.staffInitials
+                                                )
+                                                if (breakdownTickets > 5) {
+                                                    pendingHighQtyJob = HighQtyPrintJob(
+                                                        itemName = prod.displayNameForLabel,
+                                                        requestedQty = breakdownTickets,
+                                                        fallbackCasePackQty = breakdownTickets,
+                                                        zpl = zpl
+                                                    )
+                                                } else {
+                                                    printerManager.printDirect(
+                                                        activePrinter,
+                                                        zpl,
+                                                        quantity = breakdownTickets
+                                                    ) { _, msg ->
+                                                        statusMessage = msg
+                                                    }
+                                                }
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Select or connect printer first!",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                                        modifier = Modifier.weight(1.1f),
+                                        contentPadding = PaddingValues(
+                                            horizontal = 8.dp,
+                                            vertical = 6.dp
+                                        )
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Print,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            "Breakdown ($breakdownTickets)",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
 
                                 OutlinedButton(
                                     onClick = {

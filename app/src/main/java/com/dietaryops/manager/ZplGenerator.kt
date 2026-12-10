@@ -51,6 +51,7 @@ object ZplGenerator {
         companyHeader: String = "DIETARY KITCHEN OPS",
         barcodeType: String = "BC",
         onHandAmount: Double? = null,
+        quantity: Int = 1,
         staffInitials: String = "DO"
     ): String {
         val location = storageLocation ?: getStorageLocationForCategory(category)
@@ -99,7 +100,9 @@ object ZplGenerator {
 
 ; --- 5. CODE 128 BARCODE (Shifted left to ^FO30 to prevent edge cutoff on 14-digit GTINs) ---
 ^FO30,185^BY1,2,30^BCN,30,Y,N,N^FD$upc^FS
+^FO10,222^A0N,14,14^FD$companyHeader^FS
 
+^PQ$quantity,0,1,Y
 ^XZ
         """.trimIndent()
     }

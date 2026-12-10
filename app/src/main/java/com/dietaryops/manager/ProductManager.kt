@@ -36,13 +36,18 @@ data class SyscoProduct(
     val labelNickname: String = "",
     val vendorName: String = "Sysco",
     val linkedInventoryItem: String = "",
-    val ignoreOnCountSheet: Boolean = false
+    val ignoreOnCountSheet: Boolean = false,
+    val breakdownTickets: Int = 1,
+    val manualTickets: Int? = null
 ) {
     val resolvedItemName: String
         get() = if (linkedInventoryItem.isNotBlank()) linkedInventoryItem.trim() else name.trim()
 
     val displayNameForLabel: String
         get() = if (labelNickname.isNotBlank()) labelNickname.trim() else resolvedItemName
+
+    val effectiveBreakdownTickets: Int
+        get() = (manualTickets ?: breakdownTickets).coerceAtLeast(1)
 }
 
 data class ScannedItemState(

@@ -104,6 +104,12 @@ data class CatalogItem(
     )
     val ignoreOnCountSheet: Boolean = false,
 
+    @SerializedName("breakdownTickets", alternate = ["breakdown_tickets", "Breakdown Tickets", "tickets", "Tickets", "breakdownQty", "Breakdown Qty"])
+    val breakdownTickets: Int = 1,
+
+    @SerializedName("manualTickets", alternate = ["manual_tickets", "Manual Tickets", "overrideTickets", "Manual Qty"])
+    val manualTickets: Int? = null,
+
     @SerializedName("shelfOrderIndex")
     val shelfOrderIndex: Int = 99999
 ) {
@@ -112,6 +118,9 @@ data class CatalogItem(
 
     val displayNameForLabel: String
         get() = if (labelNickname.isNotBlank()) labelNickname.trim() else resolvedItemName
+
+    val effectiveBreakdownTickets: Int
+        get() = (manualTickets ?: breakdownTickets).coerceAtLeast(1)
 
     fun toSyscoProduct(): SyscoProduct {
         return SyscoProduct(
@@ -131,7 +140,9 @@ data class CatalogItem(
             labelNickname = labelNickname,
             vendorName = vendorName,
             linkedInventoryItem = linkedInventoryItem,
-            ignoreOnCountSheet = ignoreOnCountSheet
+            ignoreOnCountSheet = ignoreOnCountSheet,
+            breakdownTickets = breakdownTickets,
+            manualTickets = manualTickets
         )
     }
 
@@ -160,7 +171,9 @@ data class CatalogItem(
                 labelNickname = product.labelNickname,
                 vendorName = product.vendorName,
                 linkedInventoryItem = product.linkedInventoryItem,
-                ignoreOnCountSheet = product.ignoreOnCountSheet
+                ignoreOnCountSheet = product.ignoreOnCountSheet,
+                breakdownTickets = product.breakdownTickets,
+                manualTickets = product.manualTickets
             )
         }
     }
