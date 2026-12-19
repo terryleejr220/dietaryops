@@ -1336,14 +1336,7 @@ class DeliveryRepository(context: Context) {
         fallback
     }
 
-    private suspend fun checkAndReturn(item: CatalogItem): CatalogItem {
-        if (item.lastOnHandAmount <= 0.0) {
-            val updated = item.copy(lastOnHandAmount = 1.0)
-            catalogDao.insertOrUpdate(updated)
-            return updated
-        }
-        return item
-    }
+    private suspend fun checkAndReturn(item: CatalogItem): CatalogItem = item
 
     suspend fun getCatalogItemByName(name: String): CatalogItem? = withContext(Dispatchers.IO) {
         catalogDao.getByName(name)
@@ -1387,7 +1380,7 @@ class DeliveryRepository(context: Context) {
         if (isUnrecognized) return@withContext
 
         val normCategory = normalizeCategory(item.category).toTitleCase()
-        val effectiveOnHand = if (item.lastOnHandAmount > 0.0) item.lastOnHandAmount else 1.0
+        val effectiveOnHand = if (item.lastOnHandAmount >= 0.0) item.lastOnHandAmount else 0.0
 
         // Preserve exact Google Sheet / Count Walk row position (shelfOrderIndex)
         val normUpc = SyscoUpcNormalizer.normalize(item.syscoUpc)
@@ -1505,7 +1498,7 @@ class DeliveryRepository(context: Context) {
 
     suspend fun updateScanRecordOnHandAmount(id: String, syscoUpc: String, onHandAmount: Double) =
         withContext(Dispatchers.IO) {
-            val effectiveOnHand = if (onHandAmount > 0.0) onHandAmount else 1.0
+            val effectiveOnHand = if (onHandAmount >= 0.0) onHandAmount else 0.0
             scanRecordDao.updateOnHandAmount(id, effectiveOnHand)
             try {
                 firestoreRepository.updateScanRecordOnHandAmount(id, effectiveOnHand)

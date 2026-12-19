@@ -25,6 +25,7 @@ object ZplGenerator {
                 "prepared"
             ) -> "COOLER"
 
+            catLower.contains("canned") -> "CANNED GOODS"
             else -> "DRY STORAGE"
         }
     }
