@@ -9,7 +9,6 @@ import retrofit2.http.Url
 
 import com.google.gson.annotations.SerializedName
 import okhttp3.RequestBody
-import com.dietaryops.manager.data.SettingsManager
 
 @Keep
 data class SheetScanRecordDto(
@@ -198,31 +197,31 @@ data class CatalogFetchRequest(
 
 @Keep
 interface GoogleSheetsApiService {
-    companion object {
-        const val DEFAULT_WEB_APP_URL = SettingsManager.DEFAULT_WEB_APP_URL
-    }
+    // No default endpoint: every call must pass the configured facility's
+    // web app URL explicitly. Callers guard blank URLs before invoking, so
+    // an unconfigured device can never post to another facility's script.
 
     @POST
     suspend fun syncScanRecords(
-        @Url endpointUrl: String = DEFAULT_WEB_APP_URL,
+        @Url endpointUrl: String,
         @Body records: List<SheetScanRecordDto>
     ): Response<SheetSyncResponse>
 
     @POST
     suspend fun syncWithPayload(
-        @Url endpointUrl: String = DEFAULT_WEB_APP_URL,
+        @Url endpointUrl: String,
         @Body payload: SheetSyncPayload
     ): Response<SheetSyncResponse>
 
     @POST
     suspend fun syncRawJson(
-        @Url endpointUrl: String = DEFAULT_WEB_APP_URL,
+        @Url endpointUrl: String,
         @Body body: RequestBody
     ): Response<SheetSyncResponse>
 
     @POST
     suspend fun fetchCatalog(
-        @Url endpointUrl: String = DEFAULT_WEB_APP_URL,
+        @Url endpointUrl: String,
         @Body request: CatalogFetchRequest = CatalogFetchRequest()
     ): Response<List<CatalogSyncDto>>
 }

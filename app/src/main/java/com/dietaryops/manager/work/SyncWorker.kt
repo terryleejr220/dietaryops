@@ -72,6 +72,11 @@ class SyncWorker(
         val settingsManager = SettingsManager(applicationContext)
         val repository = DeliveryRepository(applicationContext)
 
+        // Unconfigured device: leave every record pending and unsynced.
+        // Success (not retry) so WorkManager does not burn retry counts
+        // before a facility exists; setup re-enqueues sync.
+        if (!settingsManager.isFacilityConfigured) return@coroutineScope Result.success()
+
         val webAppUrl = settingsManager.webAppUrl
         val pending = dao.getFailedSyncRecords(MAX_RETRIES)
 

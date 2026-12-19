@@ -97,7 +97,7 @@ fun KitchenDisplayScreen(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "Sysco Truck Arrival: 1:30 PM • Verify Mechanical Soft / Pureed diet cards before trayline rolls at ${activeService.cartDepartureTime}.",
+                        text = "Vendor delivery today: verify Mechanical Soft / Pureed diet cards before trayline rolls at ${activeService.cartDepartureTime}.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     )

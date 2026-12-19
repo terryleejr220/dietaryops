@@ -1143,8 +1143,13 @@ class DeliveryRepository(context: Context) {
     suspend fun fetchCatalogFromSheets(webAppUrl: String = settingsManager.webAppUrl): Result<List<CatalogItem>> =
         withContext(Dispatchers.IO) {
             try {
-                val targetUrl = webAppUrl.ifBlank { SettingsManager.DEFAULT_WEB_APP_URL }
-                val cleanUrl = targetUrl.trim()
+                // Unconfigured device: never fall back to another facility.
+                if (webAppUrl.isBlank()) {
+                    return@withContext Result.failure(
+                        Exception("Facility not configured: finish facility setup before syncing")
+                    )
+                }
+                val cleanUrl = webAppUrl.trim()
 
                 if (cleanUrl.contains("/pubhtml") || cleanUrl.contains("/pub?") || cleanUrl.contains(
                         "output=csv"
@@ -1161,11 +1166,17 @@ class DeliveryRepository(context: Context) {
                     }
                 }
 
+                if (settingsManager.sheetId.isBlank()) {
+                    return@withContext Result.failure(
+                        Exception("Facility not configured: no facility sheet ID saved")
+                    )
+                }
+
                 var dtoList: List<CatalogSyncDto>? = null
 
                 val fetchRequest = CatalogFetchRequest(
                     action = "fetch_catalog",
-                    spreadsheetId = settingsManager.sheetId.ifBlank { SettingsManager.DEFAULT_SHEET_ID },
+                    spreadsheetId = settingsManager.sheetId,
                     sheetTab = if (settingsManager.isEvsDepartment()) "EVS Inventory" else "Inventory Raw",
                     department = settingsManager.department
                 )
@@ -1218,6 +1229,8 @@ class DeliveryRepository(context: Context) {
 
     suspend fun seedDefaultsIfEmpty(publishedUrl: String = settingsManager.publishedWebUrl) =
         withContext(Dispatchers.IO) {
+            // Unconfigured device: do not seed or import anything yet.
+            if (!settingsManager.isFacilityConfigured) return@withContext
             cleanUnrecognizedItemsFromCatalog()
             catalogDao.insertAll(defaultCatalogItems)
             defaultExpirationRules.forEach { rule ->
@@ -1234,6 +1247,11 @@ class DeliveryRepository(context: Context) {
     suspend fun importCatalogFromPublishedCsv(publishedWebUrl: String = settingsManager.publishedWebUrl): Result<Int> =
         withContext(Dispatchers.IO) {
             try {
+                if (publishedWebUrl.isBlank()) {
+                    return@withContext Result.failure(
+                        Exception("Facility not configured: no published sheet URL")
+                    )
+                }
                 val csvUrl = getPublishedCsvUrl(publishedWebUrl)
                 val request = Request.Builder().url(csvUrl).build()
                 val response = okHttpClient.newCall(request).execute()
@@ -1598,7 +1616,15 @@ class DeliveryRepository(context: Context) {
                 return@withContext Result.success(0)
             }
             try {
-                val targetUrl = webAppUrl.ifBlank { SettingsManager.DEFAULT_WEB_APP_URL }
+                // Unconfigured device: records stay local and unsynced.
+                // Returning failure (not success) keeps every synced flag
+                // untouched until a facility is set up.
+                if (webAppUrl.isBlank() || settingsManager.sheetId.isBlank()) {
+                    return@withContext Result.failure(
+                        Exception("Facility not configured: save facility sheet and script in Settings first; scans stay local and unsynced")
+                    )
+                }
+                val targetUrl = webAppUrl.trim()
 
                 // Pull latest catalog updates from Google Sheets
                 refreshCatalogFromSheets(targetUrl)
@@ -1628,9 +1654,9 @@ class DeliveryRepository(context: Context) {
                 }
 
                 val payload = SheetSyncPayload(
-                    spreadsheetId = settingsManager.sheetId.ifBlank { SettingsManager.DEFAULT_SHEET_ID },
+                    spreadsheetId = settingsManager.sheetId,
                     sheetTab = settingsManager.departmentSheetTab.ifBlank { "Delivery Scan Log" },
-                    companyCode = settingsManager.companyCode.ifBlank { SettingsManager.DEFAULT_COMPANY_CODE },
+                    companyCode = settingsManager.companyCode,
                     department = settingsManager.department,
                     records = dtos
                 )
@@ -1643,10 +1669,9 @@ class DeliveryRepository(context: Context) {
                 if (response.isSuccessful && response.body()?.success == true) {
                     unsynced.forEach { scanRecordDao.markSynced(it.id) }
                     Result.success(unsynced.size)
-                } else if (response.isSuccessful) {
-                    unsynced.forEach { scanRecordDao.markSynced(it.id) }
-                    Result.success(unsynced.size)
                 } else {
+                    // HTTP 200 alone is not proof the rows landed. Records
+                    // stay unsynced until the script confirms success.
                     val err =
                         Exception(response.body()?.message ?: "HTTP ${response.code()} sync error")
                     ErrorLogger.logError(appContext, settingsManager, "SHEETS_SYNC", err)
@@ -1665,7 +1690,12 @@ class DeliveryRepository(context: Context) {
         payload: SheetSyncPayload
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val targetUrl = webAppUrl.ifBlank { SettingsManager.DEFAULT_WEB_APP_URL }
+            if (webAppUrl.isBlank()) {
+                return@withContext Result.failure(
+                    Exception("Facility not configured: finish facility setup before syncing")
+                )
+            }
+            val targetUrl = webAppUrl.trim()
             val jsonString = gson.toJson(payload)
             val requestBody =
                 jsonString.toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -1689,7 +1719,12 @@ class DeliveryRepository(context: Context) {
         items: List<CatalogItem>
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val targetUrl = webAppUrl.ifBlank { SettingsManager.DEFAULT_WEB_APP_URL }
+            if (webAppUrl.isBlank()) {
+                return@withContext Result.failure(
+                    Exception("Facility not configured: finish facility setup before syncing")
+                )
+            }
+            val targetUrl = webAppUrl.trim()
             val itemDtos = items.map { mapOf("name" to it.name, "onHand" to it.lastOnHandAmount) }
             val payloadMap = mapOf(
                 "action" to "update_inventory",

@@ -107,8 +107,8 @@ class DataAuditAndAnalysisTest {
         println(" - Alternate Barcodes indexed: $altBarcodeCount items")
 
         // 4. Verify Google Sheets Endpoints
-        val webAppUrl = SettingsManager.DEFAULT_WEB_APP_URL
-        val publishedUrl = SettingsManager.DEFAULT_PUBLISHED_WEB_URL
+        val webAppUrl = SettingsManager.CVILLA_WEB_APP_URL
+        val publishedUrl = SettingsManager.CVILLA_PUBLISHED_WEB_URL
 
         println("\n--- Sync & Backend Endpoints ---")
         println(" - Apps Script Webhook URL: $webAppUrl")

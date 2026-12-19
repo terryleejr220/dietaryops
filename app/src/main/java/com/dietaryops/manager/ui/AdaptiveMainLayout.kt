@@ -39,6 +39,8 @@ import com.dietaryops.manager.ui.screens.PrepStickersScreen
 import com.dietaryops.manager.ui.screens.ReceivingScreen
 import com.dietaryops.manager.ui.screens.SettingsScreen
 import com.dietaryops.manager.ui.theme.PrimaryGradient
+import com.dietaryops.manager.util.RemoteConfig
+import org.json.JSONArray
 
 enum class NavDestination(
     val title: String,
@@ -134,7 +136,7 @@ fun AdaptiveMainLayout(
                         value = profileName,
                         onValueChange = { profileName = it },
                         label = { Text("Staff Full Name") },
-                        placeholder = { Text("e.g. Terry Lee") },
+                        placeholder = { Text("e.g. Jordan Lee") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
@@ -235,92 +237,61 @@ fun AdaptiveMainLayout(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = settingsManager.employeeId == "TL01",
-                            onClick = {
-                                settingsManager.employeeId = "TL01"
-                                settingsManager.staffName = "Terry Little Jr."
-                                settingsManager.staffInitials = "TL"
-                                settingsManager.staffRole = "RECEIVER"
-                                settingsManager.department = "Dietary"
-                                Toast.makeText(
-                                    context,
-                                    "Switched operator to Terry Little Jr. (TL01 - Receiver)",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            label = { Text("Receiver (TL01)", fontSize = 11.sp) }
+                    // Operator quick-switch is driven by this facility's staff
+                    // roster (remote config from its own script). No built-in
+                    // people: an empty roster means edit profile / scan badge.
+                    val staffRoster = remember {
+                        try {
+                            val array = JSONArray(RemoteConfig.getStaffRosterJson(context))
+                            List(array.length()) { index ->
+                                val entry = array.getJSONObject(index)
+                                Triple(
+                                    entry.optString("name"),
+                                    entry.optString("id"),
+                                    entry.optString("role", "RECEIVER")
+                                )
+                            }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    }
+                    if (staffRoster.isEmpty()) {
+                        Text(
+                            "No staff roster configured for this facility yet. " +
+                                    "Use Edit Profile below or scan a lanyard badge.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        FilterChip(
-                            selected = settingsManager.employeeId == "AT01",
-                            onClick = {
-                                settingsManager.employeeId = "AT01"
-                                settingsManager.staffName = "Andy Tygart"
-                                settingsManager.staffInitials = "AT"
-                                settingsManager.staffRole = "MANAGER"
-                                settingsManager.department = "Dietary"
-                                Toast.makeText(
-                                    context,
-                                    "Switched operator to Andy Tygart (AT01 - Manager)",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            label = { Text("Manager (AT01)", fontSize = 11.sp) }
-                        )
-                        FilterChip(
-                            selected = settingsManager.employeeId == "CK01",
-                            onClick = {
-                                settingsManager.employeeId = "CK01"
-                                settingsManager.staffName = "Kitchen Cook"
-                                settingsManager.staffInitials = "CK"
-                                settingsManager.staffRole = "COOK"
-                                settingsManager.department = "Dietary"
-                                Toast.makeText(
-                                    context,
-                                    "Switched operator to Kitchen Cook (CK01 - Cook)",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            label = { Text("Cook (CK01)", fontSize = 11.sp) }
-                        )
-                        FilterChip(
-                            selected = settingsManager.employeeId == "AI01",
-                            onClick = {
-                                settingsManager.employeeId = "AI01"
-                                settingsManager.staffName = "Dietary Aide"
-                                settingsManager.staffInitials = "AI"
-                                settingsManager.staffRole = "AIDE"
-                                settingsManager.department = "Dietary"
-                                Toast.makeText(
-                                    context,
-                                    "Switched operator to Dietary Aide (AI01 - Aide)",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            label = { Text("Aide (AI01)", fontSize = 11.sp) }
-                        )
-                        FilterChip(
-                            selected = settingsManager.employeeId == "LS01",
-                            onClick = {
-                                settingsManager.employeeId = "LS01"
-                                settingsManager.staffName = "Lorraine S."
-                                settingsManager.staffInitials = "LS"
-                                settingsManager.staffRole = "MANAGER"
-                                settingsManager.department = "EVS"
-                                Toast.makeText(
-                                    context,
-                                    "Switched operator to Lorraine S. (LS01 - EVS Manager)",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            label = { Text("EVS Manager (LS01)", fontSize = 11.sp) }
-                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            staffRoster.forEach { (name, id, role) ->
+                                FilterChip(
+                                    selected = settingsManager.employeeId == id,
+                                    onClick = {
+                                        settingsManager.employeeId = id
+                                        settingsManager.staffName = name
+                                        settingsManager.staffInitials = name
+                                            .split(" ")
+                                            .mapNotNull { it.firstOrNull() }
+                                            .take(2)
+                                            .joinToString("")
+                                            .uppercase()
+                                        settingsManager.staffRole = role
+                                        Toast.makeText(
+                                            context,
+                                            "Switched operator to $name ($id)",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    label = { Text("$name ($id)", fontSize = 11.sp) }
+                                )
+                            }
+                        }
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
@@ -748,7 +719,7 @@ fun AdaptiveMainLayout(
                                     Box(contentAlignment = Alignment.Center) {
                                         val initials = settingsManager.staffInitials.ifBlank {
                                             settingsManager.staffName.take(2)
-                                        }.ifBlank { "TR" }.take(2).uppercase()
+                                        }.ifBlank { "OP" }.take(2).uppercase()
 
                                         Text(
                                             text = initials,

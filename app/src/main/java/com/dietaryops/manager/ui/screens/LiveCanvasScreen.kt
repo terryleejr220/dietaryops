@@ -37,7 +37,12 @@ fun LiveCanvasScreen(
     val kitchenDashboardUrl = settingsManager.kitchenDashboardUrl
     val inventoryRawUrl = settingsManager.publishedWebUrl
 
-    var currentUrl by remember { mutableStateOf(liveDashboardUrl) }
+    var currentUrl by remember {
+        mutableStateOf(
+            listOf(liveDashboardUrl, kitchenDashboardUrl, inventoryRawUrl)
+                .firstOrNull { it.isNotBlank() } ?: ""
+        )
+    }
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -88,6 +93,7 @@ fun LiveCanvasScreen(
                             currentUrl = liveDashboardUrl
                             isLoading = true
                         },
+                        enabled = liveDashboardUrl.isNotBlank(),
                         label = {
                             Text(
                                 "📊 Live Dashboard",
@@ -103,6 +109,7 @@ fun LiveCanvasScreen(
                             currentUrl = kitchenDashboardUrl
                             isLoading = true
                         },
+                        enabled = kitchenDashboardUrl.isNotBlank(),
                         label = {
                             Text(
                                 "👨‍🍳 Kitchen Display",
@@ -118,6 +125,7 @@ fun LiveCanvasScreen(
                             currentUrl = inventoryRawUrl
                             isLoading = true
                         },
+                        enabled = inventoryRawUrl.isNotBlank(),
                         label = {
                             Text(
                                 "📋 Inventory Raw",
@@ -151,6 +159,25 @@ fun LiveCanvasScreen(
             }
         }
 
+        if (currentUrl.isBlank()) {
+            Card(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No dashboard URL configured for this facility yet. " +
+                                "Add the published dashboard links in Settings.",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
         // Embedded Web Canvas View
         Card(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -215,6 +242,7 @@ fun LiveCanvasScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
+        }
 
         if (loadError != null) {
             Surface(
@@ -235,8 +263,10 @@ fun LiveCanvasScreen(
                     )
                     TextButton(onClick = {
                         loadError = null
-                        isLoading = true
-                        webViewInstance?.loadUrl(currentUrl)
+                        if (currentUrl.isNotBlank()) {
+                            isLoading = true
+                            webViewInstance?.loadUrl(currentUrl)
+                        }
                     }) {
                         Text("Retry")
                     }

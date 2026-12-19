@@ -1,7 +1,6 @@
 package com.dietaryops.manager
 
 import android.util.Log
-import com.dietaryops.manager.data.SettingsManager
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +23,10 @@ object RemoteConfigManager {
         KEY_WELCOME_MESSAGE to "Welcome to Dietary Ops Manager!",
         KEY_ENABLE_NEW_FEATURE to true,
         KEY_ADMIN_PIN to "1234",
-        KEY_SHEET_WEBHOOK_URL to SettingsManager.DEFAULT_WEB_APP_URL,
+        // No default webhook: a facility's script URL comes from its own setup,
+        // never from a shipped default. Clear any sheet_webhook_url value in
+        // the Firebase console so it cannot re-point every install.
+        KEY_SHEET_WEBHOOK_URL to "",
         KEY_MIN_REQUIRED_VERSION to "1.0.0",
         KEY_BANNER_MESSAGE to ""
     )

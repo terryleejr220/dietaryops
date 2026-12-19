@@ -3,7 +3,6 @@ package com.dietaryops.manager
 import com.dietaryops.manager.data.SettingsManager
 import com.dietaryops.manager.data.model.CatalogItem
 import com.dietaryops.manager.data.model.ScanRecord
-import com.dietaryops.manager.data.remote.GoogleSheetsApiService
 import com.dietaryops.manager.data.remote.SheetScanRecordDto
 import com.dietaryops.manager.data.repository.DeliveryRepository
 import com.dietaryops.manager.util.DateCalculator
@@ -123,18 +122,88 @@ class DeliveryScannerTest {
     }
 
     @Test
-    fun testDefaultWebAppUrlConfiguration() {
-        val expectedUrl =
-            "https://script.google.com/macros/s/AKfycbzNylRogZt0FpU-pMrapoCk8V7c9gtNb195Bl1a1gEFQpbCoQ2hC64I2IWseLwAoikDuA/exec"
-        assertEquals(expectedUrl, SettingsManager.DEFAULT_WEB_APP_URL)
-        assertEquals(expectedUrl, GoogleSheetsApiService.DEFAULT_WEB_APP_URL)
+    fun testFreshInstallDefaultsAreBlank() {
+        // Universal phase 1: no facility is baked into the defaults, so a
+        // fresh install cannot read or write another facility's sheet.
+        assertEquals("", SettingsManager.DEFAULT_WEB_APP_URL)
+        assertEquals("", SettingsManager.DEFAULT_SHEET_ID)
+        assertEquals("", SettingsManager.DEFAULT_PUBLISHED_WEB_URL)
+        assertEquals("", SettingsManager.DEFAULT_LIVE_DASHBOARD_URL)
+        assertEquals("", SettingsManager.DEFAULT_KITCHEN_DASHBOARD_URL)
+        assertEquals("", SettingsManager.DEFAULT_COMPANY_CODE)
+        assertEquals("", SettingsManager.DEFAULT_COMPANY_NAME)
     }
 
     @Test
-    fun testPublishedSheetUrlConfiguration() {
-        val expectedPublishedUrl =
-            "https://docs.google.com/spreadsheets/d/e/2PACX-1vShGiN4lxHStYAK_WegMQz_h4vyr602p0cSPY541GxaHbvMMbLyDx70G2sNlhK3_Ab9cjGB9LGoKJh_/pubhtml?gid=1819479005"
-        assertEquals(expectedPublishedUrl, SettingsManager.DEFAULT_PUBLISHED_WEB_URL)
+    fun testCenturyVillaPresetConstants() {
+        // Century Villa values exist only as the explicit opt-in preset.
+        assertEquals(
+            "https://script.google.com/macros/s/AKfycbzNylRogZt0FpU-pMrapoCk8V7c9gtNb195Bl1a1gEFQpbCoQ2hC64I2IWseLwAoikDuA/exec",
+            SettingsManager.CVILLA_WEB_APP_URL
+        )
+        assertEquals(
+            "https://docs.google.com/spreadsheets/d/e/2PACX-1vShGiN4lxHStYAK_WegMQz_h4vyr602p0cSPY541GxaHbvMMbLyDx70G2sNlhK3_Ab9cjGB9LGoKJh_/pubhtml?gid=1819479005",
+            SettingsManager.CVILLA_PUBLISHED_WEB_URL
+        )
+        assertTrue(SettingsManager.CVILLA_LIVE_DASHBOARD_URL.endsWith("gid=999999"))
+        assertTrue(SettingsManager.CVILLA_KITCHEN_DASHBOARD_URL.endsWith("gid=777002"))
+    }
+
+    @Test
+    fun testLegacyMigrationDecisionTable() {
+        // Empty prefs: fresh install stays unconfigured.
+        assertEquals(
+            SettingsManager.LegacyMigrationAction.FRESH_INSTALL,
+            SettingsManager.legacyMigrationAction(
+                hasAnyPrefs = false,
+                migrationDone = false,
+                hasCustomFacilityValues = false
+            )
+        )
+        // Existing prefs, no custom facility: legacy Century Villa device.
+        assertEquals(
+            SettingsManager.LegacyMigrationAction.SEED_CENTURY_VILLA,
+            SettingsManager.legacyMigrationAction(
+                hasAnyPrefs = true,
+                migrationDone = false,
+                hasCustomFacilityValues = false
+            )
+        )
+        // Existing prefs with a hand-configured facility: keep it untouched.
+        assertEquals(
+            SettingsManager.LegacyMigrationAction.KEEP_CUSTOM_FACILITY,
+            SettingsManager.legacyMigrationAction(
+                hasAnyPrefs = true,
+                migrationDone = false,
+                hasCustomFacilityValues = true
+            )
+        )
+    }
+
+    @Test
+    fun testFacilitySetupQrParsing() {
+        val setup = SettingsManager.parseFacilitySetupQr(
+            "DOPS-SETUP:ACME:Acme Healthcare:sheet123:https://script.google.com/macros/s/abc/exec"
+        )
+        assertNotNull(setup)
+        assertEquals("ACME", setup!!.companyCode)
+        assertEquals("Acme Healthcare", setup.companyName)
+        assertEquals("sheet123", setup.sheetId)
+        assertEquals("https://script.google.com/macros/s/abc/exec", setup.webAppUrl)
+
+        // Malformed or incomplete payloads never configure a facility.
+        assertNull(SettingsManager.parseFacilitySetupQr(""))
+        assertNull(SettingsManager.parseFacilitySetupQr("DOPS-SETUP:ACME:Acme"))
+        assertNull(
+            SettingsManager.parseFacilitySetupQr(
+                "DOPS-SETUP::Acme Healthcare:sheet123:https://example.com/exec"
+            )
+        )
+        assertNull(
+            SettingsManager.parseFacilitySetupQr(
+                "DOPS-SETUP:ACME:Acme Healthcare:sheet123:not-a-url"
+            )
+        )
     }
 
     @Test
@@ -727,8 +796,8 @@ class DeliveryScannerTest {
         assertEquals("AD99", SettingsManager.ADMIN_EMPLOYEE_ID)
         assertEquals("System Administrator", SettingsManager.ADMIN_NAME)
 
-        assertEquals("DOPS", SettingsManager.DEFAULT_COMPANY_CODE)
-        assertEquals("DietaryOps Enterprise", SettingsManager.DEFAULT_COMPANY_NAME)
+        assertEquals("", SettingsManager.DEFAULT_COMPANY_CODE)
+        assertEquals("", SettingsManager.DEFAULT_COMPANY_NAME)
 
         assertEquals("CVILLA", SettingsManager.CVILLA_COMPANY_CODE)
         assertEquals("Century Villa Healthcare", SettingsManager.CVILLA_COMPANY_NAME)
@@ -736,6 +805,9 @@ class DeliveryScannerTest {
             "16dLMDsfBFH_qAcLk_ex9WVxW86LE5Uggsczn5arTgBY",
             SettingsManager.CVILLA_SHEET_ID
         )
+
+        // New catalog items carry no assumed vendor.
+        assertEquals("", CatalogItem(syscoUpc = "123", name = "Test").vendorName)
     }
 }
 

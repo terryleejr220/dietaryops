@@ -69,10 +69,12 @@ object ErrorLogger {
                     "message" to errorMessage,
                     "stackTrace" to stackTrace.take(1000)
                 )
-                firestore.collection("companies")
-                    .document(settingsManager.companyCode)
-                    .collection("error_logs")
-                    .add(logData)
+                if (settingsManager.companyCode.isNotBlank()) {
+                    firestore.collection("companies")
+                        .document(settingsManager.companyCode)
+                        .collection("error_logs")
+                        .add(logData)
+                }
             } catch (_: Exception) {
                 // Ignore secondary logging failure
             }
@@ -165,10 +167,12 @@ object ErrorLogger {
                     "device" to deviceModel,
                     "content" to noteContent
                 )
-                firestore.collection("companies")
-                    .document(settingsManager.companyCode)
-                    .collection("floor_notes")
-                    .add(noteData)
+                if (settingsManager.companyCode.isNotBlank()) {
+                    firestore.collection("companies")
+                        .document(settingsManager.companyCode)
+                        .collection("floor_notes")
+                        .add(noteData)
+                }
             } catch (_: Exception) {
             }
 
