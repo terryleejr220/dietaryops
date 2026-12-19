@@ -2,7 +2,6 @@ package com.dietaryops.manager.util
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.dietaryops.manager.data.SettingsManager
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
@@ -20,13 +19,13 @@ object RemoteConfig {
     private const val KEY_ACTIVE_WEEK = "active_week"
     private const val KEY_STAFF_ROSTER_JSON = "staff_roster_json"
 
-    private const val DEFAULT_RECIPE_URL =
-        "https://docs.google.com/spreadsheets/d/16dLMDsfBFH_qAcLk_ex9WVxW86LE5Uggsczn5arTgBY/edit#gid=0"
-    private const val DEFAULT_TEMP_LOG_URL =
-        "https://docs.google.com/spreadsheets/d/16dLMDsfBFH_qAcLk_ex9WVxW86LE5Uggsczn5arTgBY/edit#gid=0"
-    private const val DEFAULT_ACTIVE_WEEK = "Week 5"
-    private const val DEFAULT_STAFF_ROSTER =
-        """[{"name":"Terry Little Jr.","id":"TL01","role":"RECEIVER"},{"name":"Andy Tygart","id":"AT01","role":"MANAGER"}]"""
+    // Universal phase 1: no facility defaults. Values arrive only from the
+    // configured facility's own script via syncConfig(); until then every
+    // getter returns blank / empty roster.
+    private const val DEFAULT_RECIPE_URL = ""
+    private const val DEFAULT_TEMP_LOG_URL = ""
+    private const val DEFAULT_ACTIVE_WEEK = ""
+    private const val DEFAULT_STAFF_ROSTER = "[]"
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -39,9 +38,7 @@ object RemoteConfig {
 
     fun getScriptUrl(context: Context): String {
         val prefs = getPrefs(context)
-        return prefs.getString(KEY_SCRIPT_URL, SettingsManager.DEFAULT_WEB_APP_URL)
-            ?.ifBlank { SettingsManager.DEFAULT_WEB_APP_URL }
-            ?: SettingsManager.DEFAULT_WEB_APP_URL
+        return prefs.getString(KEY_SCRIPT_URL, "") ?: ""
     }
 
     fun getRecipeUrl(context: Context): String {
@@ -74,8 +71,10 @@ object RemoteConfig {
 
     suspend fun syncConfig(context: Context, targetUrl: String = getScriptUrl(context)) =
         withContext(Dispatchers.IO) {
+            // Unconfigured device: no facility script to sync from. No-op.
+            if (targetUrl.isBlank()) return@withContext
             try {
-                val cleanUrl = targetUrl.ifBlank { SettingsManager.DEFAULT_WEB_APP_URL }
+                val cleanUrl = targetUrl.trim()
                 val configUrl =
                     if (cleanUrl.contains("?")) "$cleanUrl&action=get_remote_config" else "$cleanUrl?action=get_remote_config"
 

@@ -90,7 +90,7 @@ data class CatalogItem(
         "vendorName",
         alternate = ["vendor", "Vendor", "vendor_name", "Supplier", "Vendor Name"]
     )
-    val vendorName: String = "Sysco",
+    val vendorName: String = "",
 
     @SerializedName(
         "linkedInventoryItem",

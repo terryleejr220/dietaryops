@@ -76,7 +76,8 @@ fun SettingsScreen(
     val isRemoteFetchSuccessful by RemoteConfigManager.isFetchSuccessful.collectAsState()
 
     // Settings state
-    var webAppUrlInput by remember { mutableStateOf(settingsManager.webAppUrl.ifBlank { remoteWebhookUrl }) }
+    // Facility URL comes only from this device's setup, never remote config.
+    var webAppUrlInput by remember { mutableStateOf(settingsManager.webAppUrl) }
     var sheetIdInput by remember { mutableStateOf(settingsManager.sheetId) }
     var publishedWebUrlInput by remember { mutableStateOf(settingsManager.publishedWebUrl) }
     var liveDashboardInput by remember { mutableStateOf(settingsManager.liveDashboardUrl) }
@@ -121,7 +122,7 @@ fun SettingsScreen(
                         value = facilityQrInput,
                         onValueChange = { facilityQrInput = it },
                         label = { Text("Setup QR Payload") },
-                        placeholder = { Text("DOPS-SETUP:CVILLA:Century Villa Healthcare:16dLMDs...:https://...") },
+                        placeholder = { Text("DOPS-SETUP:<CODE>:<Facility Name>:<SHEET_ID>:https://...") },
                         singleLine = false,
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth()
@@ -135,6 +136,8 @@ fun SettingsScreen(
                             sheetIdInput = settingsManager.sheetId
                             webAppUrlInput = settingsManager.webAppUrl
                             publishedWebUrlInput = settingsManager.publishedWebUrl
+                            liveDashboardInput = settingsManager.liveDashboardUrl
+                            kitchenDashboardInput = settingsManager.kitchenDashboardUrl
                             showFacilityQrDialog = false
                             facilityQrInput = ""
                             Toast.makeText(
@@ -359,7 +362,7 @@ fun SettingsScreen(
                         ) {
                             Text("Google Sheet ID:", fontSize = 11.sp, color = Color.Gray)
                             Text(
-                                settingsManager.sheetId.take(18) + "...",
+                                settingsManager.sheetId.ifBlank { "Not configured" }.take(18),
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace
                             )
@@ -378,6 +381,8 @@ fun SettingsScreen(
                             sheetIdInput = settingsManager.sheetId
                             webAppUrlInput = settingsManager.webAppUrl
                             publishedWebUrlInput = settingsManager.publishedWebUrl
+                            liveDashboardInput = settingsManager.liveDashboardUrl
+                            kitchenDashboardInput = settingsManager.kitchenDashboardUrl
                             Toast.makeText(
                                 context,
                                 "Loaded Century Villa Profile (CVILLA)",
@@ -388,18 +393,20 @@ fun SettingsScreen(
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("CVILLA Preset", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Century Villa (existing)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(
                         onClick = {
-                            settingsManager.loadDietaryOpsDefaultPreset()
+                            settingsManager.clearFacilityConfig()
                             sheetIdInput = settingsManager.sheetId
                             webAppUrlInput = settingsManager.webAppUrl
                             publishedWebUrlInput = settingsManager.publishedWebUrl
+                            liveDashboardInput = settingsManager.liveDashboardUrl
+                            kitchenDashboardInput = settingsManager.kitchenDashboardUrl
                             Toast.makeText(
                                 context,
-                                "Loaded DietaryOps Default (DOPS)",
+                                "Facility cleared. Scans stay local until setup.",
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -407,7 +414,7 @@ fun SettingsScreen(
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("DOPS Default", fontSize = 10.sp)
+                        Text("Clear Facility", fontSize = 10.sp)
                     }
 
                     Button(
@@ -1025,7 +1032,7 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    "Facility identifier for routing (e.g. CVILLA, DOPS).",
+                                    "Facility identifier for routing (your facility code).",
                                     fontSize = 11.sp,
                                     color = Color.Gray
                                 )
@@ -1169,7 +1176,7 @@ fun SettingsScreen(
                             value = webAppUrlInput,
                             onValueChange = { webAppUrlInput = it },
                             label = { Text("Google Web App URL") },
-                            placeholder = { Text(SettingsManager.DEFAULT_WEB_APP_URL) },
+                            placeholder = { Text("https://script.google.com/macros/s/.../exec") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1178,7 +1185,7 @@ fun SettingsScreen(
                             value = sheetIdInput,
                             onValueChange = { sheetIdInput = it },
                             label = { Text("Google Sheet ID") },
-                            placeholder = { Text("16dLMDsfBFH_qAcLk_ex9WVxW86LE5Uggsczn5arTgBY") },
+                            placeholder = { Text("Your facility spreadsheet ID") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1187,7 +1194,7 @@ fun SettingsScreen(
                             value = publishedWebUrlInput,
                             onValueChange = { publishedWebUrlInput = it },
                             label = { Text("Published Google Sheet Web URL") },
-                            placeholder = { Text(SettingsManager.DEFAULT_PUBLISHED_WEB_URL) },
+                            placeholder = { Text("https://docs.google.com/spreadsheets/d/e/.../pubhtml?gid=...") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1201,6 +1208,8 @@ fun SettingsScreen(
                                     settingsManager.webAppUrl = webAppUrlInput
                                     settingsManager.sheetId = sheetIdInput
                                     settingsManager.publishedWebUrl = publishedWebUrlInput
+                                    settingsManager.isFacilityConfigured =
+                                        sheetIdInput.isNotBlank() && webAppUrlInput.isNotBlank()
                                     Toast.makeText(
                                         context,
                                         "Saved Google Sheets config!",
@@ -1272,11 +1281,19 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 try {
-                                    val intent = Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse(publishedWebUrlInput.ifBlank { SettingsManager.DEFAULT_PUBLISHED_WEB_URL })
-                                    )
-                                    context.startActivity(intent)
+                                    if (publishedWebUrlInput.isBlank()) {
+                                        Toast.makeText(
+                                            context,
+                                            "No published sheet URL configured for this facility",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        val intent = Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse(publishedWebUrlInput)
+                                        )
+                                        context.startActivity(intent)
+                                    }
                                 } catch (e: Exception) {
                                     Toast.makeText(
                                         context,

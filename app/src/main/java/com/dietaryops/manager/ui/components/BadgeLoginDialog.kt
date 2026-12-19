@@ -63,43 +63,7 @@ fun BadgeLoginDialog(
                 role = StaffRole.SUPER_ADMIN
             )
 
-            clean == "TL01" -> StaffUser(
-                employeeId = "TL01",
-                displayName = "Terry Little Jr.",
-                companyCode = companyCode,
-                role = StaffRole.RECEIVER
-            )
-
-            clean == "AT01" -> StaffUser(
-                employeeId = "AT01",
-                displayName = "Andy Tygart",
-                companyCode = companyCode,
-                role = StaffRole.MANAGER
-            )
-
-            clean == "CK01" -> StaffUser(
-                employeeId = "CK01",
-                displayName = "Kitchen Cook",
-                companyCode = companyCode,
-                role = StaffRole.COOK
-            )
-
-            clean == "AI01" -> StaffUser(
-                employeeId = "AI01",
-                displayName = "Dietary Aide",
-                companyCode = companyCode,
-                role = StaffRole.AIDE
-            )
-
-            clean == "LS01" -> StaffUser(
-                employeeId = "LS01",
-                displayName = "Lorraine S.",
-                companyCode = companyCode,
-                department = "EVS",
-                role = StaffRole.MANAGER
-            )
-
-            clean.equals(settingsManager.employeeId, ignoreCase = true) -> StaffUser(
+            clean.isNotBlank() && clean.equals(settingsManager.employeeId, ignoreCase = true) -> StaffUser(
                 employeeId = settingsManager.employeeId,
                 displayName = settingsManager.staffName,
                 companyCode = companyCode,
@@ -136,6 +100,8 @@ fun BadgeLoginDialog(
                     settingsManager.companyName = comp.name
                     settingsManager.sheetId = comp.spreadsheetId
                     settingsManager.webAppUrl = comp.webAppUrl
+                    settingsManager.isFacilityConfigured =
+                        comp.spreadsheetId.isNotBlank() && comp.webAppUrl.isNotBlank()
                     settingsManager.departmentSheetTab = comp.departmentTabs[user.department]
                         ?: settingsManager.defaultTabForCurrentDepartment
                 }
@@ -182,6 +148,8 @@ fun BadgeLoginDialog(
                     settingsManager.companyName = comp.name
                     settingsManager.sheetId = comp.spreadsheetId
                     settingsManager.webAppUrl = comp.webAppUrl
+                    settingsManager.isFacilityConfigured =
+                        comp.spreadsheetId.isNotBlank() && comp.webAppUrl.isNotBlank()
                     settingsManager.departmentSheetTab = comp.departmentTabs[user.department]
                         ?: settingsManager.defaultTabForCurrentDepartment
                 }

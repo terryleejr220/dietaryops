@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import com.dietaryops.manager.data.SettingsManager
 import androidx.activity.SystemBarStyle
 import com.dietaryops.manager.ui.AdaptiveMainLayout
+import com.dietaryops.manager.ui.screens.FacilitySetupScreen
 import com.dietaryops.manager.ui.theme.DeliveryScannerTheme
 import com.dietaryops.manager.util.RemoteConfig
 import kotlinx.coroutines.CoroutineScope
@@ -64,11 +65,17 @@ class MainActivity : ComponentActivity() {
             DeliveryScannerTheme {
                 Surface {
                     val context = LocalContext.current
+                    // Universal phase 1 gate: a fresh install is unconfigured
+                    // and must finish facility setup before the main app,
+                    // catalog seeding, or any sync can run.
+                    var facilityConfigured by remember {
+                        mutableStateOf(settingsManager.isFacilityConfigured)
+                    }
                     val permissionLauncher = rememberLauncherForActivityResult(
                         contract = ActivityResultContracts.RequestMultiplePermissions()
                     ) { _ -> }
 
-                    LaunchedEffect(Unit) {
+                    LaunchedEffect(facilityConfigured) {
                         val permsToRequest = mutableListOf(Manifest.permission.CAMERA)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             if (ContextCompat.checkSelfPermission(
@@ -90,21 +97,32 @@ class MainActivity : ComponentActivity() {
                             permissionLauncher.launch(permsToRequest.toTypedArray())
                         }
 
-                        // Seed default catalog & expiration rules
-                        productManager.seedDefaultsIfEmpty()
+                        if (facilityConfigured) {
+                            // Seed default catalog & expiration rules
+                            productManager.seedDefaultsIfEmpty()
 
-                        // Sync dynamic remote config in background on launch
-                        RemoteConfig.syncConfig(context, settingsManager.webAppUrl)
+                            // Sync dynamic remote config in background on launch
+                            RemoteConfig.syncConfig(context, settingsManager.webAppUrl)
 
-                        // Drain any unsynced scan records left from previous sessions
-                        com.dietaryops.manager.work.SyncWorker.enqueue(context)
+                            // Drain any unsynced scan records left from previous sessions
+                            com.dietaryops.manager.work.SyncWorker.enqueue(context)
+                        }
                     }
 
-                    AdaptiveMainLayout(
-                        productManager = productManager,
-                        printerManager = printerManager,
-                        settingsManager = settingsManager
-                    )
+                    if (facilityConfigured) {
+                        AdaptiveMainLayout(
+                            productManager = productManager,
+                            printerManager = printerManager,
+                            settingsManager = settingsManager
+                        )
+                    } else {
+                        FacilitySetupScreen(
+                            settingsManager = settingsManager,
+                            onConfigured = {
+                                facilityConfigured = settingsManager.isFacilityConfigured
+                            }
+                        )
+                    }
                 }
             }
         }

@@ -34,7 +34,7 @@ data class SyscoProduct(
     val parLevel: Double = 0.0,
     val casePackQty: Int = 1,
     val labelNickname: String = "",
-    val vendorName: String = "Sysco",
+    val vendorName: String = "",
     val linkedInventoryItem: String = "",
     val ignoreOnCountSheet: Boolean = false,
     val breakdownTickets: Int = 1,
