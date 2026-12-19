@@ -1,6 +1,11 @@
 package com.dietaryops.manager.ui.screens
 
 import android.annotation.SuppressLint
+import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.horizontalScroll
@@ -35,6 +40,7 @@ fun LiveCanvasScreen(
     var currentUrl by remember { mutableStateOf(liveDashboardUrl) }
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var isAutoRefreshEnabled by remember { mutableStateOf(true) }
 
     // Auto-refresh canvas every 5 minutes for wall-mounted kitchen KDS displays
@@ -162,27 +168,80 @@ fun LiveCanvasScreen(
                         settings.javaScriptCanOpenWindowsAutomatically = true
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                         settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; SM-S916U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
                         webViewClient = object : WebViewClient() {
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 isLoading = false
                             }
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    isLoading = false
+                                    loadError = "Canvas failed to load (${error?.description ?: "network error"})."
+                                }
+                            }
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                errorResponse: WebResourceResponse?
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    isLoading = false
+                                    loadError = "HTTP ${errorResponse?.statusCode ?: "?"} loading canvas. Check published sheet GID in Settings."
+                                }
+                            }
+                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                 return false
                             }
                         }
+                        loadError = null
                         loadUrl(currentUrl)
                         webViewInstance = this
                     }
                 },
                 update = { webView ->
                     if (webView.url != currentUrl) {
+                        loadError = null
                         webView.loadUrl(currentUrl)
                     }
                 },
                 modifier = Modifier.fillMaxSize()
             )
+        }
+
+        if (loadError != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = loadError ?: "",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        loadError = null
+                        isLoading = true
+                        webViewInstance?.loadUrl(currentUrl)
+                    }) {
+                        Text("Retry")
+                    }
+                }
+            }
         }
     }
 }

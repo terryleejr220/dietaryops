@@ -852,7 +852,7 @@ fun InventoryLogsScreen(
                                                         shelfLifeDays = itemToLog.defaultShelfLifeDays
                                                     )
                                                     val effectiveOnHand =
-                                                        if (itemToLog.lastOnHandAmount > 0.0) itemToLog.lastOnHandAmount else 1.0
+                                                        if (itemToLog.lastOnHandAmount >= 0.0) itemToLog.lastOnHandAmount else 0.0
                                                     val record = ScanRecord(
                                                         syscoUpc = itemToLog.syscoUpc,
                                                         itemName = itemToLog.name,
@@ -906,7 +906,7 @@ fun InventoryLogsScreen(
                                                 shelfLifeDays = itemToLog.defaultShelfLifeDays
                                             )
                                             val effectiveOnHand =
-                                                if (itemToLog.lastOnHandAmount > 0.0) itemToLog.lastOnHandAmount else 1.0
+                                                if (itemToLog.lastOnHandAmount >= 0.0) itemToLog.lastOnHandAmount else 0.0
                                             val record = ScanRecord(
                                                 syscoUpc = itemToLog.syscoUpc,
                                                 itemName = itemToLog.name,
@@ -1117,7 +1117,7 @@ fun InventoryLogsScreen(
                         selectedCategoryFilter,
                         ignoreCase = true
                     )
-                }
+                }.distinctBy { it.resolvedItemName.trim().lowercase() }
 
                 if (walkItems.isEmpty()) {
                     Box(
@@ -1874,7 +1874,7 @@ fun ScanRecordCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // On-Hand number and +/- quantity controls
-                val displayOnHand = if (record.onHandAmount > 0.0) record.onHandAmount else 1.0
+                val displayOnHand = if (record.onHandAmount >= 0.0) record.onHandAmount else 0.0
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(8.dp),
@@ -1896,8 +1896,8 @@ fun ScanRecordCard(
                         )
                         IconButton(
                             onClick = {
-                                if (displayOnHand > 0.5) {
-                                    val newQty = (displayOnHand - 1.0).coerceAtLeast(0.5)
+                                if (displayOnHand > 0.0) {
+                                    val newQty = (displayOnHand - 1.0).coerceAtLeast(0.0)
                                     onUpdate(
                                         record.copy(
                                             onHandAmount = newQty,
@@ -1907,7 +1907,7 @@ fun ScanRecordCard(
                                 }
                             },
                             modifier = Modifier.size(28.dp),
-                            enabled = displayOnHand > 0.5
+                            enabled = displayOnHand > 0.0
                         ) {
                             Icon(
                                 Icons.Default.Remove,

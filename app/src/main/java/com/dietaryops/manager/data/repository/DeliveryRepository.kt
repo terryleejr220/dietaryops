@@ -477,6 +477,20 @@ class DeliveryRepository(context: Context) {
             return hasRequired && !hasForbidden
         }
 
+        private val VALID_UNITS = setOf(
+            "CS", "EA", "LB", "OZ", "CTN", "GAL", "QT", "PT", "PK", "BG", "BX",
+            "TUB", "CAN", "JAR", "BTL", "DZ", "RL", "SH", "CASE", "EACH", "PACK",
+            "BAG", "BOX", "SLEEVE"
+        )
+
+        fun sanitizeUnit(rawUnit: String?): String {
+            val cleaned = rawUnit?.trim()?.uppercase()?.replace(".", "") ?: ""
+            if (cleaned.isBlank()) return "EA"
+            val blockedKeywords = listOf("THAW", "THRAW", "FROZEN", "PULL", "PREP", "COOK", "COOL", "HOT", "COLD", "HOLD")
+            if (blockedKeywords.any { cleaned.contains(it) }) return "EA"
+            return if (cleaned in VALID_UNITS) cleaned else "EA"
+        }
+
         fun isValidCategoryHeader(header: String): Boolean {
             val lower = header.lowercase().replace("_", "").replace(" ", "")
             val hasRequired = lower.contains("location") ||
@@ -1091,9 +1105,9 @@ class DeliveryRepository(context: Context) {
                         DateCalculator.getShelfLifeDaysForCategory(category)
                     }
 
-                val unit = dto.unit?.trim()?.uppercase()?.ifBlank { "EA" } ?: "EA"
+                val unit = sanitizeUnit(dto.unit)
                 val rawOnHand = dto.lastOnHandAmount
-                val onHand = if (rawOnHand != null && rawOnHand > 0.0) rawOnHand else 1.0
+                val onHand = if (rawOnHand != null && rawOnHand >= 0.0) rawOnHand else 0.0
                 val effectiveOrderIndex =
                     if (dto.shelfOrderIndex < 99999) dto.shelfOrderIndex else index
 
@@ -1383,8 +1397,26 @@ class DeliveryRepository(context: Context) {
         val effectiveOnHand = if (item.lastOnHandAmount >= 0.0) item.lastOnHandAmount else 0.0
 
         // Preserve exact Google Sheet / Count Walk row position (shelfOrderIndex)
+        // and promote the newly saved barcode to master UPC without leaving duplicate rows.
         val normUpc = SyscoUpcNormalizer.normalize(item.syscoUpc)
-        val existingItem = catalogDao.getByUpc(normUpc) ?: catalogDao.getByName(cleanName)
+        val existingByUpc = catalogDao.getByUpc(normUpc)
+        val existingByName = catalogDao.getByName(cleanName)
+        val existingItem = existingByUpc ?: existingByName
+
+        val mergedAltBarcodes = buildSet {
+            if (item.alternateBarcodes.isNotBlank()) {
+                item.alternateBarcodes.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach(::add)
+            }
+            if (existingItem != null && existingItem.syscoUpc.isNotBlank() && existingItem.syscoUpc != normUpc) {
+                add(existingItem.syscoUpc.trim())
+                existingItem.alternateBarcodes.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach(::add)
+            }
+        }.filter { it != normUpc }.joinToString(", ")
+
+        if (existingByName != null && existingByName.syscoUpc != normUpc) {
+            catalogDao.deleteByUpc(existingByName.syscoUpc)
+        }
+
         val targetOrderIndex = if (item.shelfOrderIndex < 99999) {
             item.shelfOrderIndex
         } else if (existingItem != null && existingItem.shelfOrderIndex < 99999) {
@@ -1397,6 +1429,8 @@ class DeliveryRepository(context: Context) {
             syscoUpc = normUpc,
             name = cleanName,
             category = normCategory,
+            unit = sanitizeUnit(item.unit),
+            alternateBarcodes = mergedAltBarcodes,
             defaultShelfLifeDays = DateCalculator.clampShelfLifeDays(
                 item.defaultShelfLifeDays,
                 normCategory

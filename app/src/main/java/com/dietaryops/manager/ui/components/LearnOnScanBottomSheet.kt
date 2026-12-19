@@ -207,14 +207,21 @@ fun LearnOnScanBottomSheet(
 
                     isLinking = true
                     coroutineScope.launch {
+                        val mergedAlternates = buildSet {
+                            if (targetItem.syscoUpc.isNotBlank() && targetItem.syscoUpc != cleanInput) {
+                                add(targetItem.syscoUpc.trim())
+                            }
+                            if (targetItem.alternateBarcodes.isNotBlank()) {
+                                targetItem.alternateBarcodes.split(",")
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .forEach(::add)
+                            }
+                        }.filter { it != cleanInput }.joinToString(", ")
+
                         val mappedItem = targetItem.copy(
-                            syscoUpc = if (targetItem.syscoUpc.isBlank() || targetItem.syscoUpc.startsWith(
-                                    "0748600"
-                                )
-                            ) cleanInput else targetItem.syscoUpc,
-                            alternateBarcodes = if (targetItem.syscoUpc != cleanInput && targetItem.syscoUpc.isNotBlank()) {
-                                if (targetItem.alternateBarcodes.isBlank()) cleanInput else "${targetItem.alternateBarcodes}, $cleanInput"
-                            } else targetItem.alternateBarcodes,
+                            syscoUpc = cleanInput,
+                            alternateBarcodes = mergedAlternates,
                             linkedInventoryItem = targetItem.resolvedItemName
                         )
 
