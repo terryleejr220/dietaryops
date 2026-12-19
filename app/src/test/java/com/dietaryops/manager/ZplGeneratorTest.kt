@@ -123,7 +123,7 @@ class ZplGeneratorTest {
         assertEquals("FREEZER", ZplGenerator.getStorageLocationForCategory("Dry/Frozen"))
         assertEquals("DRY STORAGE", ZplGenerator.getStorageLocationForCategory("Bakery"))
         assertEquals("DRY STORAGE", ZplGenerator.getStorageLocationForCategory("Dry Storage"))
-        assertEquals("DRY STORAGE", ZplGenerator.getStorageLocationForCategory("Canned Goods"))
+        assertEquals("CANNED GOODS", ZplGenerator.getStorageLocationForCategory("Canned Goods"))
         assertEquals("DRY STORAGE", ZplGenerator.getStorageLocationForCategory("Supplement"))
         assertEquals("DRY STORAGE", ZplGenerator.getStorageLocationForCategory("General"))
     }

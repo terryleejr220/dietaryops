@@ -24,6 +24,7 @@ object ZplGenerator {
             ) || catLower.contains("cheese") || catLower.contains("yogurt") || catLower.contains("butter") || catLower.contains(
                 "prepared"
             ) -> "COOLER"
+            catLower.contains("canned") -> "CANNED GOODS"
 
             else -> "DRY STORAGE"
         }

@@ -3,6 +3,7 @@ package com.dietaryops.manager.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -219,23 +220,23 @@ fun PrepStickersScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (selectedStickerType != "USE_FIRST") {
-                    Text(
-                        "ServSafe Shelf-Life Retention:",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        listOf(1, 3, 5, 7, 14).forEach { days ->
-                            FilterChip(
-                                selected = retentionDaysInput == days,
-                                onClick = { retentionDaysInput = days },
-                                label = { Text("+$days Days", fontSize = 11.sp) }
-                            )
-                        }
+                Text(
+                    if (selectedStickerType == "USE_FIRST") "Use-First Discard Window (up to 365 Days):" else "ServSafe Shelf-Life Retention:",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    listOf(1, 3, 5, 7, 14, 30, 90, 180, 365).forEach { days ->
+                        FilterChip(
+                            selected = retentionDaysInput == days,
+                            onClick = { retentionDaysInput = days },
+                            label = { Text("+$days Days", fontSize = 11.sp) }
+                        )
                     }
                 }
 

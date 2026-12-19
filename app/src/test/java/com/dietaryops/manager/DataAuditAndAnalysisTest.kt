@@ -71,7 +71,7 @@ class DataAuditAndAnalysisTest {
         val categoryStorageLocations = mapOf(
             "Dairy & Fresh" to Pair("COOLER", 7),
             "Proteins & Frozen" to Pair("FREEZER", 14),
-            "Canned Goods" to Pair("DRY STORAGE", 365),
+            "Canned Goods" to Pair("CANNED GOODS", 365),
             "Dry Storage" to Pair("DRY STORAGE", 365),
             "Condiments & Sauces" to Pair("DRY STORAGE", 365),
             "Misc Dry & Cereal" to Pair("DRY STORAGE", 365),
