@@ -171,7 +171,7 @@ class SettingsManager(context: Context) {
         if (prefs.getBoolean(KEY_LEGACY_MIGRATION_DONE, false)) return
 
         val action = legacyMigrationAction(
-            hasAnyPrefs = prefs.all.isNotEmpty(),
+            hasAnyPrefs = !prefs.all.isNullOrEmpty(),
             migrationDone = false,
             hasCustomFacilityValues = hasCustomFacilityValues()
         )
