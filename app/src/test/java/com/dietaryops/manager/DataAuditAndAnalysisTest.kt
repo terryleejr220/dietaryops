@@ -202,6 +202,20 @@ class DataAuditAndAnalysisTest {
     }
 
     private fun createMockContext(): Context {
+        // SettingsManager init runs migrateLegacyInstall(), which reads
+        // prefs.all and writes via prefs.edit(). The mock must answer both
+        // (empty prefs = fresh install) or construction NPEs in unit tests.
+        lateinit var dummyEditor: SharedPreferences.Editor
+        dummyEditor = Proxy.newProxyInstance(
+            SharedPreferences.Editor::class.java.classLoader,
+            arrayOf(SharedPreferences.Editor::class.java)
+        ) { _, method, _ ->
+            when (method.name) {
+                "commit" -> true
+                "apply" -> null
+                else -> dummyEditor
+            }
+        } as SharedPreferences.Editor
         val dummyPrefs = Proxy.newProxyInstance(
             SharedPreferences::class.java.classLoader,
             arrayOf(SharedPreferences::class.java)
@@ -210,6 +224,12 @@ class DataAuditAndAnalysisTest {
                 "getString" -> args?.getOrNull(1) ?: ""
                 "getBoolean" -> args?.getOrNull(1) ?: false
                 "getInt" -> args?.getOrNull(1) ?: 0
+                "getLong" -> args?.getOrNull(1) ?: 0L
+                "getFloat" -> args?.getOrNull(1) ?: 0f
+                "getStringSet" -> args?.getOrNull(1) ?: emptySet<String>()
+                "getAll" -> emptyMap<String, Any>()
+                "contains" -> false
+                "edit" -> dummyEditor
                 else -> null
             }
         } as SharedPreferences
