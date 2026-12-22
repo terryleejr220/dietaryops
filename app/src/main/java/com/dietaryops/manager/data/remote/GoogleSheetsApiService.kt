@@ -159,7 +159,31 @@ data class CatalogSyncDto(
     val alternateBarcodes: String? = null,
 
     @SerializedName("shelfOrderIndex")
-    val shelfOrderIndex: Int = 99999
+    val shelfOrderIndex: Int = 99999,
+
+    @SerializedName(
+        "linkedInventoryItem",
+        alternate = ["linked_inventory_item", "Linked Inventory Item", "linkedItem", "Linked Item"]
+    )
+    val linkedInventoryItem: String? = null,
+
+    @SerializedName(
+        "ignoreOnCountSheet",
+        alternate = ["ignore_on_count_sheet", "Ignore On Count Sheet", "ignoreCountSheet"]
+    )
+    val ignoreOnCountSheet: Boolean? = null,
+
+    @SerializedName(
+        "breakdownTickets",
+        alternate = ["breakdown_tickets", "Breakdown Tickets", "tickets", "Tickets", "breakdown", "Breakdown"]
+    )
+    val breakdownTickets: Int? = null,
+
+    @SerializedName(
+        "manualTickets",
+        alternate = ["manual_tickets", "Manual Tickets", "overrideTickets", "ticketOverride", "Manual"]
+    )
+    val manualTickets: Int? = null
 )
 
 @Keep

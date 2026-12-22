@@ -19,6 +19,7 @@ import com.dietaryops.manager.util.SyscoUpcNormalizer
 import com.dietaryops.manager.util.toTitleCase
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -407,6 +408,66 @@ class DeliveryRepository(context: Context) {
             }
         }
 
+        fun parseCatalogDtoFromJsonArray(row: JsonArray): CatalogSyncDto? {
+            if (row.size() < 4) return null
+            fun getStr(idx: Int): String? = if (idx < row.size() && !row.get(idx).isJsonNull) {
+                row.get(idx).asString?.trim()?.ifBlank { null }
+            } else null
+
+            fun getIntVal(idx: Int): Int? = if (idx < row.size() && !row.get(idx).isJsonNull) {
+                try {
+                    row.get(idx).asInt
+                } catch (_: Exception) {
+                    row.get(idx).asString?.trim()?.toIntOrNull()
+                }
+            } else null
+
+            fun getBoolVal(idx: Int): Boolean? = if (idx < row.size() && !row.get(idx).isJsonNull) {
+                try {
+                    row.get(idx).asBoolean
+                } catch (_: Exception) {
+                    val s = row.get(idx).asString?.trim()?.lowercase()
+                    if (s == "true" || s == "yes" || s == "1" || s == "y") true else if (s == "false" || s == "no" || s == "0" || s == "n") false else null
+                }
+            } else null
+
+            // Live 15-column schema:
+            // [0: Vendor, 1: ItemNum, 2: UPC, 3: Name, 4: Brand/Nickname, 5: Unit/Pack, 6: Category,
+            //  7: Location, 8: ShelfLifeDays, 9: Par/Menu, 10: Alias/LinkedItem, 11: Notes, 12: BreakdownTickets,
+            //  13: IgnoreOnCountSheet, 14: ManualTickets]
+            val vendor = getStr(0)
+            val itemNum = getStr(1)
+            val upc = getStr(2)
+            val name = getStr(3) ?: return null
+            val packSize = getStr(5)
+            val category = getStr(6) ?: getStr(7)
+            val shelfDays = getIntVal(8)
+            val alias = getStr(10)
+            val breakdown = getIntVal(12)
+            val ignoreCount = getBoolVal(13)
+            val manual = getIntVal(14)
+
+            val isPiazza = vendor?.contains("Piazza", ignoreCase = true) == true
+            val syscoNum = if (!isPiazza) itemNum else null
+            val piazzaNum = if (isPiazza) itemNum else null
+
+            return CatalogSyncDto(
+                syscoUpc = upc,
+                syscoItemNumber = syscoNum,
+                piazzaItemNumber = piazzaNum,
+                vendorItemNumber = itemNum,
+                name = name,
+                category = category,
+                defaultShelfLifeDays = shelfDays,
+                unit = packSize,
+                alternateBarcodes = alias,
+                linkedInventoryItem = alias,
+                ignoreOnCountSheet = ignoreCount,
+                breakdownTickets = breakdown,
+                manualTickets = manual
+            )
+        }
+
         fun parseCatalogDtosFromRawString(bodyStr: String): List<CatalogSyncDto> {
             val cleanStr = bodyStr.trim()
             if (cleanStr.isBlank()) return emptyList()
@@ -424,6 +485,11 @@ class DeliveryRepository(context: Context) {
                             if (dto != null && (!dto.syscoUpc.isNullOrBlank() || !dto.name.isNullOrBlank() || !dto.syscoItemNumber.isNullOrBlank() || !dto.piazzaItemNumber.isNullOrBlank() || !dto.vendorItemNumber.isNullOrBlank() || !dto.vendorSku.isNullOrBlank() || !dto.alternateBarcodes.isNullOrBlank())) {
                                 list.add(dto)
                             }
+                        } else if (item.isJsonArray) {
+                            val dto = parseCatalogDtoFromJsonArray(item.asJsonArray)
+                            if (dto != null && (!dto.syscoUpc.isNullOrBlank() || !dto.name.isNullOrBlank() || !dto.syscoItemNumber.isNullOrBlank())) {
+                                list.add(dto)
+                            }
                         }
                     }
                     if (list.isNotEmpty()) return list
@@ -439,6 +505,11 @@ class DeliveryRepository(context: Context) {
                                     val subObj = item.asJsonObject
                                     val dto = parseCatalogDtoFromJson(subObj)
                                     if (dto != null && (!dto.syscoUpc.isNullOrBlank() || !dto.name.isNullOrBlank() || !dto.syscoItemNumber.isNullOrBlank() || !dto.piazzaItemNumber.isNullOrBlank() || !dto.vendorItemNumber.isNullOrBlank() || !dto.vendorSku.isNullOrBlank() || !dto.alternateBarcodes.isNullOrBlank())) {
+                                        list.add(dto)
+                                    }
+                                } else if (item.isJsonArray) {
+                                    val dto = parseCatalogDtoFromJsonArray(item.asJsonArray)
+                                    if (dto != null && (!dto.syscoUpc.isNullOrBlank() || !dto.name.isNullOrBlank() || !dto.syscoItemNumber.isNullOrBlank())) {
                                         list.add(dto)
                                     }
                                 }
@@ -738,6 +809,38 @@ class DeliveryRepository(context: Context) {
                 "Previous",
                 "Count",
                 validator = { isValidOnHandHeader(it) })
+            val linkedItem = getString(
+                "linkedInventoryItem",
+                "linked_inventory_item",
+                "Linked Inventory Item",
+                "linkedItem",
+                "Linked Item"
+            )
+            val ignoreCount = getString(
+                "ignoreOnCountSheet",
+                "ignore_on_count_sheet",
+                "Ignore On Count Sheet",
+                "ignoreCountSheet"
+            )?.let {
+                it.equals("true", ignoreCase = true) || it.equals("yes", ignoreCase = true) || it == "1" || it.equals("Y", ignoreCase = true)
+            }
+            val breakdown = getInt(
+                "breakdownTickets",
+                "breakdown_tickets",
+                "Breakdown Tickets",
+                "tickets",
+                "Tickets",
+                "breakdown",
+                "Breakdown"
+            )
+            val manual = getInt(
+                "manualTickets",
+                "manual_tickets",
+                "Manual Tickets",
+                "overrideTickets",
+                "ticketOverride",
+                "Manual"
+            )
 
             return CatalogSyncDto(
                 syscoUpc = upc,
@@ -750,7 +853,11 @@ class DeliveryRepository(context: Context) {
                 category = category,
                 defaultShelfLifeDays = days,
                 unit = unit,
-                lastOnHandAmount = qty
+                lastOnHandAmount = qty,
+                linkedInventoryItem = linkedItem,
+                ignoreOnCountSheet = ignoreCount,
+                breakdownTickets = breakdown,
+                manualTickets = manual
             )
         }
 
@@ -1056,11 +1163,15 @@ class DeliveryRepository(context: Context) {
 
                 if (cleanName.isBlank() && rawUpc.isBlank() && rawItemNum.isBlank() && rawPiazzaItemNum.isBlank() && rawVendorItemNum.isBlank() && rawVendorSku.isBlank() && rawAltBarcodes.isBlank()) return@forEachIndexed
 
+                val existingItem = nameToExistingMap[cleanName.lowercase()]
+
                 val effectiveUpc = if (rawUpc.isNotBlank()) {
                     rawUpc.split(",").map {
                         val trimmed = it.trim()
-                        if (trimmed.all { c -> c.isDigit() }) SyscoUpcNormalizer.normalize(trimmed) else trimmed
+                        if (trimmed.all { c -> c.isDigit() }) SyscoUpcNormalizer.normalize(trimmed).ifBlank { trimmed } else trimmed
                     }.joinToString(", ")
+                } else if (existingItem != null && existingItem.syscoUpc.isNotBlank()) {
+                    existingItem.syscoUpc
                 } else if (rawItemNum.isNotBlank()) {
                     rawItemNum
                 } else if (rawPiazzaItemNum.isNotBlank()) {
@@ -1069,8 +1180,6 @@ class DeliveryRepository(context: Context) {
                     rawVendorItemNum
                 } else if (rawVendorSku.isNotBlank()) {
                     rawVendorSku
-                } else if (nameToExistingMap.containsKey(cleanName.lowercase())) {
-                    nameToExistingMap[cleanName.lowercase()]!!.syscoUpc
                 } else {
                     val hashVal = abs(cleanName.lowercase().hashCode()) % 10000007
                     "07486" + String.format(Locale.US, "%07d", hashVal)
@@ -1079,10 +1188,10 @@ class DeliveryRepository(context: Context) {
                 val effectiveAltBarcodes = if (rawAltBarcodes.isNotBlank()) {
                     rawAltBarcodes.split(",").map {
                         val trimmed = it.trim()
-                        if (trimmed.all { c -> c.isDigit() }) SyscoUpcNormalizer.normalize(trimmed) else trimmed
+                        if (trimmed.all { c -> c.isDigit() }) SyscoUpcNormalizer.normalize(trimmed).ifBlank { trimmed } else trimmed
                     }.joinToString(", ")
-                } else if (nameToExistingMap.containsKey(cleanName.lowercase())) {
-                    nameToExistingMap[cleanName.lowercase()]!!.alternateBarcodes
+                } else if (existingItem != null) {
+                    existingItem.alternateBarcodes
                 } else {
                     ""
                 }
@@ -1098,8 +1207,8 @@ class DeliveryRepository(context: Context) {
                 val shelfLifeDays =
                     if (dto.defaultShelfLifeDays != null && dto.defaultShelfLifeDays > 0) {
                         DateCalculator.clampShelfLifeDays(dto.defaultShelfLifeDays)
-                    } else if (nameToExistingMap.containsKey(cleanName.lowercase())) {
-                        nameToExistingMap[cleanName.lowercase()]!!.defaultShelfLifeDays
+                    } else if (existingItem != null) {
+                        existingItem.defaultShelfLifeDays
                     } else {
                         DateCalculator.getShelfLifeDaysForCategory(category)
                     }
@@ -1122,7 +1231,11 @@ class DeliveryRepository(context: Context) {
                     defaultShelfLifeDays = shelfLifeDays,
                     unit = unit,
                     lastOnHandAmount = onHand,
-                    shelfOrderIndex = effectiveOrderIndex
+                    shelfOrderIndex = effectiveOrderIndex,
+                    linkedInventoryItem = dto.linkedInventoryItem ?: (existingItem?.linkedInventoryItem ?: ""),
+                    ignoreOnCountSheet = dto.ignoreOnCountSheet ?: (existingItem?.ignoreOnCountSheet ?: false),
+                    breakdownTickets = dto.breakdownTickets ?: (existingItem?.breakdownTickets ?: 1),
+                    manualTickets = dto.manualTickets ?: existingItem?.manualTickets
                 )
                 itemsToSave.add(item)
             }
@@ -1286,6 +1399,40 @@ class DeliveryRepository(context: Context) {
 
         val queryDigits = cleanQuery.replace(Regex("[^0-9]"), "")
         val queryCore = queryDigits.dropWhile { it == '0' }
+        val queryInner12Core = if (queryDigits.length == 14) queryDigits.substring(1, 13).dropWhile { it == '0' } else ""
+
+        fun matchesDigits(part: String): Boolean {
+            val normPart = SyscoUpcNormalizer.normalize(part)
+            if (normPart.equals(normalizedQuery, ignoreCase = true) ||
+                normPart.equals(cleanQuery, ignoreCase = true) ||
+                part.equals(cleanQuery, ignoreCase = true) ||
+                part.equals(normalizedQuery, ignoreCase = true)
+            ) return true
+
+            val partDigits = part.replace(Regex("[^0-9]"), "")
+            val partCore = partDigits.dropWhile { it == '0' }
+            val partInner12Core = if (partDigits.length == 14) partDigits.substring(1, 13).dropWhile { it == '0' } else ""
+
+            if (queryCore.isNotBlank() && partCore.isNotBlank()) {
+                if (queryCore == partCore) return true
+                if (queryCore.length >= 10 && partCore.contains(queryCore)) return true
+                if (partCore.length >= 10 && queryCore.contains(partCore)) return true
+            }
+
+            // Fallback matching between 14-digit GTIN inner-12 and standard 12-digit UPC core
+            if (queryInner12Core.isNotBlank() && partCore.isNotBlank()) {
+                if (queryInner12Core == partCore) return true
+                if (queryInner12Core.length >= 10 && partCore.contains(queryInner12Core)) return true
+                if (partCore.length >= 10 && queryInner12Core.contains(partCore)) return true
+            }
+            if (partInner12Core.isNotBlank() && queryCore.isNotBlank()) {
+                if (partInner12Core == queryCore) return true
+                if (partInner12Core.length >= 10 && queryCore.contains(partInner12Core)) return true
+                if (queryCore.length >= 10 && partInner12Core.contains(queryCore)) return true
+            }
+
+            return false
+        }
 
         // 2. Iterate all catalog items to check dual-key indexing across all fields
         val allItems = catalogDao.getAllCatalogItemsList()
@@ -1294,18 +1441,7 @@ class DeliveryRepository(context: Context) {
             if (item.syscoUpc.isNotBlank()) {
                 val upcParts = item.syscoUpc.split(",").map { it.trim() }
                 for (part in upcParts) {
-                    val normPart = SyscoUpcNormalizer.normalize(part)
-                    val partDigits = part.replace(Regex("[^0-9]"), "")
-                    val partCore = partDigits.dropWhile { it == '0' }
-
-                    if (normPart.equals(normalizedQuery, ignoreCase = true) ||
-                        normPart.equals(cleanQuery, ignoreCase = true) ||
-                        part.equals(cleanQuery, ignoreCase = true) ||
-                        part.equals(normalizedQuery, ignoreCase = true) ||
-                        (queryCore.isNotBlank() && partCore.isNotBlank() && (queryCore == partCore || (queryCore.length >= 10 && partCore.contains(
-                            queryCore
-                        )) || (partCore.length >= 10 && queryCore.contains(partCore))))
-                    ) {
+                    if (matchesDigits(part)) {
                         return@withContext checkAndReturn(item)
                     }
                 }
@@ -1315,18 +1451,7 @@ class DeliveryRepository(context: Context) {
             if (item.alternateBarcodes.isNotBlank()) {
                 val altParts = item.alternateBarcodes.split(",").map { it.trim() }
                 for (part in altParts) {
-                    val normPart = SyscoUpcNormalizer.normalize(part)
-                    val partDigits = part.replace(Regex("[^0-9]"), "")
-                    val partCore = partDigits.dropWhile { it == '0' }
-
-                    if (normPart.equals(normalizedQuery, ignoreCase = true) ||
-                        normPart.equals(cleanQuery, ignoreCase = true) ||
-                        part.equals(cleanQuery, ignoreCase = true) ||
-                        part.equals(normalizedQuery, ignoreCase = true) ||
-                        (queryCore.isNotBlank() && partCore.isNotBlank() && (queryCore == partCore || (queryCore.length >= 10 && partCore.contains(
-                            queryCore
-                        )) || (partCore.length >= 10 && queryCore.contains(partCore))))
-                    ) {
+                    if (matchesDigits(part)) {
                         return@withContext checkAndReturn(item)
                     }
                 }

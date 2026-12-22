@@ -1,7 +1,7 @@
 # DietaryOps Manager & EVS Enterprise — Bug Log, Feature Status & Error Reporting Reference
 
 **Project Name:** DietaryOps Manager (`com.dietaryops.manager`)  
-**Current Version:** v35.0 (Build 35)  
+**Current Version:** v36.0 (Build 36)  
 **Lead:** Terry Little Jr. (Dietary Operations / Certified ServSafe Proctor) & Andy Tygart (Dietary Director)  
 **Facilities:** Century Villa Healthcare (`CVILLA`), Environmental Services (`EVS`)  
 **Spreadsheet Target:** `CV_Dietary_Inventory_2026` (`16dLMDsfBFH_qAcLk_ex9WVxW86LE5Uggsczn5arTgBY`)

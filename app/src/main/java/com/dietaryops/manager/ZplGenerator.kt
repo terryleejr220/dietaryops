@@ -42,6 +42,7 @@ object ZplGenerator {
      * @param storageLocation Storage Location (e.g. COOLER, FREEZER, DRY STORAGE)
      * @param staffInitials Staff Initials (with setting/fallback, e.g. "CV")
      */
+    @Suppress("UNUSED_PARAMETER")
     fun generateLabel(
         itemName: String,
         upc: String,
@@ -103,7 +104,6 @@ object ZplGenerator {
 ^FO30,185^BY1,2,30^BCN,30,Y,N,N^FD$upc^FS
 ^FO10,222^A0N,14,14^FD$companyHeader^FS
 
-^PQ$quantity,0,1,Y
 ^XZ
         """.trimIndent()
     }

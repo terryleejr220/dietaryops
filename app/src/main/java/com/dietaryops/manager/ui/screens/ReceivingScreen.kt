@@ -1631,17 +1631,14 @@ fun ReceivingScreen(
                                 }
                             }
 
-                            // Actions Row: Print Label & Save & Sync
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                            // 1-Tap Side-by-Side Print Buttons: Case (1) vs Breakdown (N)
+                            // Actions Rows: Primary (Print & Save) and Secondary (Use First & Edit)
                             val breakdownTickets = prod.effectiveBreakdownTickets
 
+                            // Primary Action Row
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Button(
                                     onClick = {
@@ -1670,12 +1667,21 @@ fun ReceivingScreen(
                                                     staffInitials = settingsManager.staffInitials
                                                 )
                                             }
-                                            printerManager.printDirect(
-                                                activePrinter,
-                                                zpl,
-                                                quantity = 1
-                                            ) { _, msg ->
-                                                statusMessage = msg
+                                            if (labelQuantity > 5) {
+                                                pendingHighQtyJob = HighQtyPrintJob(
+                                                    itemName = prod.displayNameForLabel,
+                                                    requestedQty = labelQuantity,
+                                                    fallbackCasePackQty = prod.casePackQty,
+                                                    zpl = zpl
+                                                )
+                                            } else {
+                                                printerManager.printDirect(
+                                                    activePrinter,
+                                                    zpl,
+                                                    quantity = labelQuantity
+                                                ) { _, msg ->
+                                                    statusMessage = msg
+                                                }
                                             }
                                         } else {
                                             Toast.makeText(
@@ -1699,7 +1705,7 @@ fun ReceivingScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        "Case (1)",
+                                        "Print ($labelQuantity)",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1745,7 +1751,7 @@ fun ReceivingScreen(
                                         },
                                         shape = RoundedCornerShape(12.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                                        modifier = Modifier.weight(1.1f),
+                                        modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(
                                             horizontal = 8.dp,
                                             vertical = 6.dp
@@ -1763,45 +1769,6 @@ fun ReceivingScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                }
-                            }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        val activePrinter = connectedDevice ?: selectedPrinter
-                                        if (activePrinter != null) {
-                                            val zpl = ZplGenerator.generateUseFirstLabelZpl(
-                                                itemName = prod.name,
-                                                printDate = LocalDate.now(),
-                                                staffInitials = settingsManager.staffInitials
-                                            )
-                                            printerManager.printDirect(
-                                                activePrinter,
-                                                zpl,
-                                                quantity = labelQuantity
-                                            ) { _, msg ->
-                                                statusMessage = msg
-                                            }
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                "Select or connect printer first!",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(
-                                        horizontal = 8.dp,
-                                        vertical = 6.dp
-                                    )
-                                ) {
-                                    Text(
-                                        "⚠️ Use First",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
                                 }
 
                                 Button(
@@ -1866,7 +1833,7 @@ fun ReceivingScreen(
                                             }
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1.1f),
                                     contentPadding = PaddingValues(
@@ -1879,20 +1846,66 @@ fun ReceivingScreen(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         "Save & Sync",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
+                            }
+
+                            // Secondary Action Row: Use First & Edit
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val activePrinter = connectedDevice ?: selectedPrinter
+                                        if (activePrinter != null) {
+                                            val zpl = ZplGenerator.generateUseFirstLabelZpl(
+                                                itemName = prod.name,
+                                                printDate = LocalDate.now(),
+                                                staffInitials = settingsManager.staffInitials
+                                            )
+                                            printerManager.printDirect(
+                                                activePrinter,
+                                                zpl,
+                                                quantity = labelQuantity
+                                            ) { _, msg ->
+                                                statusMessage = msg
+                                            }
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "Select or connect printer first!",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(
+                                        horizontal = 8.dp,
+                                        vertical = 6.dp
+                                    )
+                                ) {
+                                    Text(
+                                        "⚠️ Use First",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
 
                                 OutlinedButton(
                                     onClick = { showEditDialog = true },
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(0.8f),
+                                    modifier = Modifier.weight(1f),
                                     contentPadding = PaddingValues(
-                                        horizontal = 6.dp,
+                                        horizontal = 8.dp,
                                         vertical = 6.dp
                                     )
                                 ) {

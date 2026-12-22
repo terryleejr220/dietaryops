@@ -129,26 +129,28 @@ class ProductManager(context: Context) {
             1.0
         }
 
+        val newestScannedBarcode = extractedUpc.ifBlank { rawUpc.trim() }
+
         // If new UPC is scanned for known item, promote new UPC to primary and keep old primary as alternate
-        if (isKnownInDb && extractedUpc.isNotBlank() && !catalogItem.syscoUpc.equals(
-                extractedUpc,
+        if (isKnownInDb && newestScannedBarcode.isNotBlank() && !catalogItem.syscoUpc.equals(
+                newestScannedBarcode,
                 ignoreCase = true
             )
         ) {
             val currentAlts = catalogItem.alternateBarcodes
                 .split(",")
-                .map { SyscoUpcNormalizer.normalize(it.trim()) }
+                .map { SyscoUpcNormalizer.normalize(it.trim()).ifBlank { it.trim() } }
                 .filter { it.isNotBlank() }
                 .toMutableList()
 
             if (catalogItem.syscoUpc.isNotBlank() && !currentAlts.contains(catalogItem.syscoUpc)) {
                 currentAlts.add(0, catalogItem.syscoUpc)
             }
-            currentAlts.removeAll { it.equals(extractedUpc, ignoreCase = true) }
+            currentAlts.removeAll { it.equals(newestScannedBarcode, ignoreCase = true) }
             val updatedAlts = currentAlts.distinct().joinToString(", ")
 
             val updatedCatalogItem = catalogItem.copy(
-                syscoUpc = extractedUpc,
+                syscoUpc = newestScannedBarcode,
                 alternateBarcodes = updatedAlts
             )
             repository.saveCatalogItem(updatedCatalogItem)
@@ -157,16 +159,18 @@ class ProductManager(context: Context) {
 
         val product = if (isKnownInDb) {
             catalogItem.toSyscoProduct().copy(
-                upc = extractedUpc.ifBlank { rawUpc.trim() },
+                upc = newestScannedBarcode,
                 name = catalogItem.name.toTitleCase(),
                 shelfLifeDays = DateCalculator.clampShelfLifeDays(effectiveDays, effectiveCategory),
                 category = effectiveCategory,
                 unit = effectiveUnit,
-                lastOnHandAmount = effectiveOnHand
+                lastOnHandAmount = effectiveOnHand,
+                breakdownTickets = catalogItem.breakdownTickets,
+                manualTickets = catalogItem.manualTickets
             )
         } else {
             SyscoProduct(
-                upc = extractedUpc.ifBlank { rawUpc.trim() },
+                upc = newestScannedBarcode,
                 name = effectiveName,
                 shelfLifeDays = DateCalculator.clampShelfLifeDays(effectiveDays, effectiveCategory),
                 category = effectiveCategory,
@@ -176,7 +180,9 @@ class ProductManager(context: Context) {
                 piazzaItemNumber = catalogItem.piazzaItemNumber,
                 vendorItemNumber = catalogItem.vendorItemNumber,
                 vendorSku = catalogItem.vendorSku,
-                alternateBarcodes = catalogItem.alternateBarcodes
+                alternateBarcodes = catalogItem.alternateBarcodes,
+                breakdownTickets = catalogItem.breakdownTickets,
+                manualTickets = catalogItem.manualTickets
             )
         }
 
@@ -205,7 +211,7 @@ class ProductManager(context: Context) {
 
         return ScannedItemState(
             rawUpc = rawUpc,
-            normalizedUpc = extractedUpc.ifBlank { rawUpc.trim() },
+            normalizedUpc = newestScannedBarcode,
             product = product,
             dateCalculation = dateCalc,
             isKnownCatalog = isKnownInDb,

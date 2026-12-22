@@ -105,16 +105,18 @@ class ZebraPrinterManager(private val context: Context) {
 
     // ─── ZPL Helpers ──────────────────────────────────────────────────────────
 
-    /**
-     * Injects a Zebra `^PQ` (Print Quantity) command into a ZPL template before `^XZ`.
-     * This is the single authoritative location for `^PQ` injection — do not duplicate elsewhere.
-     */
-    private fun injectPrintQuantity(zpl: String, quantity: Int): String {
-        val qty = quantity.coerceAtLeast(1)
-        return if (zpl.contains("^XZ")) {
-            zpl.replace("^XZ", "^PQ$qty,0,1,Y\n^XZ")
-        } else {
-            "$zpl\n^PQ$qty,0,1,Y\n"
+    companion object {
+        /**
+         * Injects a Zebra `^PQ` (Print Quantity) command into a ZPL template before `^XZ`.
+         * This is the single authoritative location for `^PQ` injection — do not duplicate elsewhere.
+         */
+        fun injectPrintQuantity(zpl: String, quantity: Int): String {
+            val qty = quantity.coerceAtLeast(1)
+            return if (zpl.contains("^XZ")) {
+                zpl.replace("^XZ", "^PQ$qty,0,1,Y\n^XZ")
+            } else {
+                "$zpl\n^PQ$qty,0,1,Y\n"
+            }
         }
     }
 

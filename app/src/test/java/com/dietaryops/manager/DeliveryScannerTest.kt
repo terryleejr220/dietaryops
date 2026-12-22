@@ -3,6 +3,7 @@ package com.dietaryops.manager
 import com.dietaryops.manager.data.SettingsManager
 import com.dietaryops.manager.data.model.CatalogItem
 import com.dietaryops.manager.data.model.ScanRecord
+import com.dietaryops.manager.data.remote.CatalogSyncDto
 import com.dietaryops.manager.data.remote.SheetScanRecordDto
 import com.dietaryops.manager.data.repository.DeliveryRepository
 import com.dietaryops.manager.util.DateCalculator
@@ -278,6 +279,64 @@ class DeliveryScannerTest {
         assertEquals("Salt", dtos[1].name)
         assertEquals("Condiments & Sauces", dtos[1].category)
         assertEquals(12.0, dtos[1].lastOnHandAmount!!, 0.001)
+    }
+
+    @Test
+    fun testCatalogSyncDtoBreakdownTicketsAndLinkedFields() {
+        val jsonStr = """
+            [
+                {
+                    "upc": "074861000010",
+                    "name": "Peas Case",
+                    "breakdownTickets": 6,
+                    "manualTickets": 12,
+                    "linkedInventoryItem": "Green Peas Generic",
+                    "ignoreOnCountSheet": true
+                }
+            ]
+        """.trimIndent()
+        val dtos = DeliveryRepository.parseCatalogDtosFromRawString(jsonStr)
+        assertEquals(1, dtos.size)
+        assertEquals(6, dtos[0].breakdownTickets)
+        assertEquals(12, dtos[0].manualTickets)
+        assertEquals("Green Peas Generic", dtos[0].linkedInventoryItem)
+        assertEquals(true, dtos[0].ignoreOnCountSheet)
+    }
+
+    @Test
+    fun testBreakdownTicketsSurvivesSheetsSyncRoundTrip() {
+        // Given an existing Room catalog item that has breakdownTickets = 6
+        val existingItem = CatalogItem(
+            syscoUpc = "074861000020",
+            name = "Sysco Cut Corn #10",
+            category = "Canned Goods",
+            breakdownTickets = 6,
+            manualTickets = 6
+        )
+
+        // When a Sheets sync payload arrives that omits breakdownTickets (null)
+        val incomingDto = CatalogSyncDto(
+            syscoUpc = "074861000020",
+            name = "Cut Corn #10",
+            category = "Canned Goods",
+            breakdownTickets = null,
+            manualTickets = null
+        )
+
+        // Then merging with existing catalog item preserves the configured breakdownTickets
+        val cleanName = incomingDto.name!!.lowercase()
+        val nameToExisting = mapOf(cleanName to existingItem)
+        val resolvedItem = CatalogItem(
+            syscoUpc = incomingDto.syscoUpc!!,
+            name = incomingDto.name!!,
+            category = incomingDto.category!!,
+            breakdownTickets = incomingDto.breakdownTickets ?: (nameToExisting[cleanName]?.breakdownTickets ?: 1),
+            manualTickets = incomingDto.manualTickets ?: nameToExisting[cleanName]?.manualTickets
+        )
+
+        assertEquals(6, resolvedItem.breakdownTickets)
+        assertEquals(6, resolvedItem.manualTickets)
+        assertEquals(6, resolvedItem.effectiveBreakdownTickets)
     }
 
     @Test

@@ -72,7 +72,8 @@ class ZplGeneratorTest {
             staffInitials = "CV"
         )
 
-        assertTrue("ZPL must contain hardware print quantity command ^PQ6,0,1,Y", zpl6.contains("^PQ6,0,1,Y"))
+        val injectedZpl = ZebraPrinterManager.injectPrintQuantity(zpl6, 6)
+        assertTrue("Injected ZPL must contain hardware print quantity command ^PQ6,0,1,Y", injectedZpl.contains("^PQ6,0,1,Y"))
         assertTrue("ZPL must contain left-shifted barcode ^FO30,185", zpl6.contains("^FO30,185"))
     }
 
