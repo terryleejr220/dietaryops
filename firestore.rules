@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.admin == true
+      );
+    }
+
+    function isCompanyAdmin(companyCode) {
+      return isAdmin() || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/companies/$(companyCode)/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/companies/$(companyCode)/users/$(request.auth.uid)).data.role in ['ADMIN', 'SUPER_ADMIN', 'DEPT_ADMIN']
+      );
+    }
+
+    // Protected Admin User Profiles (for Web Dashboard Admin Portal access)
+    match /admins/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // Company document
+    match /companies/{companyCode} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin() || isCompanyAdmin(companyCode);
+
+      // Staff users under company
+      match /users/{userId} {
+        allow read: if isAuthenticated();
+        allow write: if isCompanyAdmin(companyCode);
+      }
+
+      // Catalog items under company
+      match /catalog/{itemDoc} {
+        allow read: if isAuthenticated();
+        allow write: if isAuthenticated();
+      }
+
+      // Scan logs under company
+      match /scan_logs/{logDoc} {
+        allow read: if isAuthenticated();
+        allow write: if isAuthenticated();
+      }
+
+      // Floor notes and error logs
+      match /floor_notes/{noteDoc} {
+        allow read: if isCompanyAdmin(companyCode);
+        allow create: if true;
+        allow update, delete: if isCompanyAdmin(companyCode);
+      }
+
+      match /error_logs/{errorDoc} {
+        allow read: if isCompanyAdmin(companyCode);
+        allow create: if true;
+        allow update, delete: if isCompanyAdmin(companyCode);
+      }
+    }
+  }
+}

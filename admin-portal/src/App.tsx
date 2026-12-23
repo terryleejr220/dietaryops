@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Building2, 
   Users, 
@@ -6,17 +6,23 @@ import {
   Sheet, 
   ExternalLink, 
   RefreshCw,
-  QrCode
+  QrCode,
+  LogOut,
+  AlertTriangle
 } from 'lucide-react';
 import type { Company, StaffUser } from './types';
 import { 
-  fetchCompanies, 
+  auth,
+  onAuthStateChanged,
+  signOutAdmin,
+  fetchCompanies,
   saveCompany, 
   deleteCompany, 
   fetchStaffUsers, 
   saveStaffUser, 
-  deleteStaffUser 
+  deleteStaffUser
 } from './services/firebase';
+import type { FirebaseUser } from './services/firebase';
 import { CompanyManager } from './components/CompanyManager';
 import { StaffRoster } from './components/StaffRoster';
 import { LiveScanFeed } from './components/LiveScanFeed';
@@ -25,108 +31,132 @@ import { LoginScreen } from './components/LoginScreen';
 type NavTab = 'COMPANIES' | 'STAFF' | 'LIVE_FEED' | 'SHEETS_SYNC';
 
 export const App: React.FC = () => {
-  const [loggedInUser, setLoggedInUser] = useState<StaffUser | null>(null);
+  const [authUser, setAuthUser] = useState<FirebaseUser | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<NavTab>('STAFF');
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [staffUsers, setStaffUsers] = useState<StaffUser[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setIsLoading(true);
+    setErrorBanner(null);
     try {
-      const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout")), ms));
-      
-      const comps = await Promise.race([fetchCompanies(), timeout(3000)]);
+      const comps = await fetchCompanies();
       setCompanies(comps);
       if (comps.length > 0) {
         const current = selectedCompany 
           ? (comps.find(c => c.code === selectedCompany.code) || comps[0]) 
           : comps[0];
         setSelectedCompany(current);
-        const users = await Promise.race([fetchStaffUsers(current.code), timeout(3000)]);
+        const users = await fetchStaffUsers(current.code);
         setStaffUsers(users);
+      } else {
+        setSelectedCompany(null);
+        setStaffUsers([]);
       }
-    } catch (err) {
-      console.warn("Timeout or error loading data, using fallbacks:", err);
-      // Fallback
-      import('./services/firebase').then(fb => {
-        setCompanies(fb.DEFAULT_COMPANIES);
-        setSelectedCompany(fb.DEFAULT_COMPANIES[0]);
-        setStaffUsers([{
-          employeeId: "TL01",
-          displayName: "Terry Little Jr.",
-          companyCode: "DOPS",
-          department: "Dietary",
-          role: "ADMIN",
-          pin: "1234",
-          badgeToken: "CV-AUTH-8841",
-          active: true
-        }]);
-      });
+    } catch (err: any) {
+      console.error("Firestore read error:", err);
+      setErrorBanner(`Firestore Read Failed: ${err?.message || 'Permission denied or network connection issue.'}`);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [selectedCompany]);
 
   useEffect(() => {
-    loadData();
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      setAuthChecking(false);
+    });
+    return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (authUser) {
+      loadData();
+    }
+  }, [authUser, loadData]);
 
   const handleSelectCompany = async (comp: Company) => {
     setSelectedCompany(comp);
     setIsRefreshing(true);
-    const users = await fetchStaffUsers(comp.code);
-    setStaffUsers(users);
-    setIsRefreshing(false);
+    setErrorBanner(null);
+    try {
+      const users = await fetchStaffUsers(comp.code);
+      setStaffUsers(users);
+    } catch (err: any) {
+      console.error("Error fetching staff users:", err);
+      setErrorBanner(`Failed to load staff for facility ${comp.code}: ${err?.message || 'Access Denied'}`);
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   const handleSaveCompany = async (company: Company) => {
-    await saveCompany(company);
-    await loadData();
+    setErrorBanner(null);
+    try {
+      await saveCompany(company);
+      await loadData();
+    } catch (err: any) {
+      console.error("Save company error:", err);
+      setErrorBanner(`Failed to save facility '${company.name}': ${err?.message || 'Permission Denied'}`);
+    }
   };
 
   const handleDeleteCompany = async (code: string) => {
-    await deleteCompany(code);
-    await loadData();
+    setErrorBanner(null);
+    try {
+      await deleteCompany(code);
+      await loadData();
+    } catch (err: any) {
+      console.error("Delete company error:", err);
+      setErrorBanner(`Failed to delete facility code '${code}': ${err?.message || 'Permission Denied'}`);
+    }
   };
 
   const handleSaveUser = async (user: StaffUser) => {
     if (!selectedCompany) return;
-    await saveStaffUser(selectedCompany.code, user);
-    const users = await fetchStaffUsers(selectedCompany.code);
-    setStaffUsers(users);
+    setErrorBanner(null);
+    try {
+      await saveStaffUser(selectedCompany.code, user);
+      const users = await fetchStaffUsers(selectedCompany.code);
+      setStaffUsers(users);
+    } catch (err: any) {
+      console.error("Save staff user error:", err);
+      setErrorBanner(`Failed to save staff user '${user.displayName}': ${err?.message || 'Permission Denied'}`);
+    }
   };
 
   const handleDeleteUser = async (empId: string) => {
     if (!selectedCompany) return;
-    await deleteStaffUser(selectedCompany.code, empId);
-    const users = await fetchStaffUsers(selectedCompany.code);
-    setStaffUsers(users);
+    setErrorBanner(null);
+    try {
+      await deleteStaffUser(selectedCompany.code, empId);
+      const users = await fetchStaffUsers(selectedCompany.code);
+      setStaffUsers(users);
+    } catch (err: any) {
+      console.error("Delete staff user error:", err);
+      setErrorBanner(`Failed to delete staff user '${empId}': ${err?.message || 'Permission Denied'}`);
+    }
   };
 
-  if (isLoading && companies.length === 0) {
+  if (authChecking) {
     return (
       <div className="min-h-screen bg-[#0A1016] text-white flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <QrCode className="w-12 h-12 text-teal-500 animate-pulse" />
-          <p className="text-slate-400 font-mono text-sm">Connecting to Firestore & Telemetry...</p>
+          <p className="text-slate-400 font-mono text-sm">Verifying Administrator Session...</p>
         </div>
       </div>
     );
   }
 
-  if (!loggedInUser) {
-    return <LoginScreen companies={companies} onLogin={(u, c) => {
-      setLoggedInUser(u);
-      setSelectedCompany(c);
-      setActiveTab('STAFF');
-      fetchStaffUsers(c.code).then(setStaffUsers);
-    }} />;
+  if (!authUser) {
+    return <LoginScreen />;
   }
-
-  const isSuperAdmin = loggedInUser.role === 'SUPER_ADMIN';
 
   return (
     <div className="min-h-screen bg-[#0A1016] text-slate-100 flex flex-col font-sans">
@@ -142,50 +172,55 @@ export const App: React.FC = () => {
               <div className="text-base font-extrabold text-white flex items-center gap-2">
                 DietaryOps Manager
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 font-mono font-semibold border border-teal-500/30">
-                  {isSuperAdmin ? 'SUPER-ADMIN CONSOLE' : 'DEPT-ADMIN CONSOLE'}
+                  ADMIN DASHBOARD
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400">
-                Multi-Tenant Food Service & Clinical Inventory Control
+              <div className="text-[11px] text-slate-400 font-mono">
+                {authUser.email}
               </div>
             </div>
           </div>
 
-          {/* Active Store Context Selector */}
-          {selectedCompany && (
-            <div className="flex items-center gap-3">
+          {/* Active Store Context Selector & Logout */}
+          <div className="flex items-center gap-3">
+            {selectedCompany && (
               <div className="hidden sm:flex items-center gap-2 bg-[#0D141B] border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
-                <span className="text-slate-400">Facility Context:</span>
-                {isSuperAdmin ? (
-                  <select
-                    value={selectedCompany.code}
-                    onChange={(e) => {
-                      const found = companies.find(c => c.code === e.target.value);
-                      if (found) handleSelectCompany(found);
-                    }}
-                    className="bg-transparent text-teal-300 font-bold focus:outline-none cursor-pointer"
-                  >
-                    {companies.map(c => (
-                      <option key={c.code} value={c.code} className="bg-[#131B24] text-white">
-                        {c.name} ({c.code})
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="text-teal-300 font-bold">{selectedCompany.name}</span>
-                )}
+                <span className="text-slate-400">Facility:</span>
+                <select
+                  value={selectedCompany.code}
+                  onChange={(e) => {
+                    const found = companies.find(c => c.code === e.target.value);
+                    if (found) handleSelectCompany(found);
+                  }}
+                  className="bg-transparent text-teal-300 font-bold focus:outline-none cursor-pointer"
+                >
+                  {companies.map(c => (
+                    <option key={c.code} value={c.code} className="bg-[#131B24] text-white">
+                      {c.name} ({c.code})
+                    </option>
+                  ))}
+                </select>
               </div>
+            )}
 
-              <button
-                onClick={loadData}
-                disabled={isRefreshing}
-                className="p-2 rounded-xl bg-[#0D141B] hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer"
-                title="Refresh Data"
-              >
-                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-teal-400' : ''}`} />
-              </button>
-            </div>
-          )}
+            <button
+              onClick={() => loadData()}
+              disabled={isRefreshing}
+              className="p-2 rounded-xl bg-[#0D141B] hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors cursor-pointer"
+              title="Refresh Data"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-teal-400' : ''}`} />
+            </button>
+
+            <button
+              onClick={() => signOutAdmin()}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold transition-all cursor-pointer"
+              title="Sign Out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
+          </div>
         </div>
 
         {/* Tab Navigation */}
@@ -207,22 +242,20 @@ export const App: React.FC = () => {
             )}
           </button>
 
-          {isSuperAdmin && (
-            <button
-              onClick={() => setActiveTab('COMPANIES')}
-              className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
-                activeTab === 'COMPANIES'
-                  ? 'border-teal-500 text-teal-400 bg-teal-500/5'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Building2 className="w-4 h-4" />
-              Stores & Facilities
-              <span className="text-xs px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-400">
-                {companies.length}
-              </span>
-            </button>
-          )}
+          <button
+            onClick={() => setActiveTab('COMPANIES')}
+            className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-all cursor-pointer ${
+              activeTab === 'COMPANIES'
+                ? 'border-teal-500 text-teal-400 bg-teal-500/5'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Building2 className="w-4 h-4" />
+            Facilities & Setup QR
+            <span className="text-xs px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-400">
+              {companies.length}
+            </span>
+          </button>
 
           <button
             onClick={() => setActiveTab('LIVE_FEED')}
@@ -251,11 +284,26 @@ export const App: React.FC = () => {
       </header>
 
       {/* Main Content Body */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {errorBanner && (
+          <div className="mb-6 p-4 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-rose-300 text-sm font-medium flex items-center justify-between shadow-lg">
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="w-5 h-5 text-rose-400 flex-shrink-0" />
+              <span>{errorBanner}</span>
+            </div>
+            <button
+              onClick={() => setErrorBanner(null)}
+              className="text-xs font-bold px-3 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 rounded-lg transition-colors cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-400">
             <RefreshCw className="w-8 h-8 animate-spin text-teal-400 mb-3" />
-            <p className="text-sm">Connecting to Firestore & Telemetry...</p>
+            <p className="text-sm font-mono">Loading data from Firestore...</p>
           </div>
         ) : (
           <>
@@ -268,7 +316,7 @@ export const App: React.FC = () => {
               />
             )}
 
-            {activeTab === 'COMPANIES' && isSuperAdmin && (
+            {activeTab === 'COMPANIES' && (
               <CompanyManager
                 companies={companies}
                 selectedCompany={selectedCompany}

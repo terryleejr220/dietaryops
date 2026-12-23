@@ -229,15 +229,13 @@ export const StaffRoster: React.FC<StaffRosterProps> = ({
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
-                          {user.employeeId !== 'TL01' && (
-                            <button
-                              onClick={() => onDeleteUser(user.employeeId)}
-                              className="p-1.5 text-rose-400/80 hover:text-rose-300 rounded-lg hover:bg-rose-500/10 transition-colors"
-                              title="Delete Staff Member"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
+                          <button
+                            onClick={() => onDeleteUser(user.employeeId)}
+                            className="p-1.5 text-rose-400/80 hover:text-rose-300 rounded-lg hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            title="Delete Staff Member"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </td>
                     </tr>

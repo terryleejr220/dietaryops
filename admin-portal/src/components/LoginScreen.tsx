@@ -1,49 +1,42 @@
 import React, { useState } from 'react';
-import { Lock, LogIn, UserCircle } from 'lucide-react';
-import type { Company, StaffUser } from '../types';
-import { fetchStaffUsers } from '../services/firebase';
+import { Lock, LogIn, Mail, ShieldAlert } from 'lucide-react';
+import { auth, signInWithEmailAndPassword } from '../services/firebase';
 
 interface LoginScreenProps {
-  companies: Company[];
-  onLogin: (user: StaffUser, comp: Company) => void;
+  onLoginSuccess?: () => void;
 }
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ companies, onLogin }) => {
-  const [selectedCompCode, setSelectedCompCode] = useState<string>(companies[0]?.code || '');
-  const [employeeId, setEmployeeId] = useState('');
-  const [pin, setPin] = useState('');
+export const LoginScreen: React.FC<LoginScreenProps> = () => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    
-    if (!selectedCompCode || !employeeId || !pin) {
-      setError('Please fill in all fields.');
+
+    if (!email.trim() || !password) {
+      setError('Please enter both your email address and password.');
       return;
     }
 
     setIsLoading(true);
     try {
-      const users = await fetchStaffUsers(selectedCompCode);
-      const user = users.find(u => 
-        u.employeeId.toUpperCase() === employeeId.trim().toUpperCase() && 
-        u.pin === pin.trim()
-      );
-
-      if (!user) {
-        setError('Invalid Employee ID or PIN.');
-      } else if (!user.active) {
-        setError('This account has been disabled.');
-      } else if (user.role !== 'SUPER_ADMIN' && user.role !== 'DEPT_ADMIN' && user.role !== 'ADMIN') {
-        setError('Access denied. You must be an Administrator to access the Web Dashboard.');
-      } else {
-        const comp = companies.find(c => c.code === selectedCompCode)!;
-        onLogin(user, comp);
-      }
+      await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err: any) {
-      setError(`Login failed: ${err.message || 'Network error'}`);
+      console.error("Firebase Auth sign-in failed:", err);
+      let msg = 'Authentication failed. Please check your credentials.';
+      if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+        msg = 'Invalid email address or password.';
+      } else if (err.code === 'auth/too-many-requests') {
+        msg = 'Too many failed login attempts. Please try again later.';
+      } else if (err.code === 'auth/network-request-failed') {
+        msg = 'Network connection failed. Please check your internet connection.';
+      } else if (err.message) {
+        msg = err.message;
+      }
+      setError(msg);
     } finally {
       setIsLoading(false);
     }
@@ -60,54 +53,45 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ companies, onLogin }) 
             <Lock className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-white">Admin Console</h1>
-          <p className="text-slate-400 text-sm mt-2">Sign in to manage facilities and staff</p>
+          <p className="text-slate-400 text-sm mt-2">Sign in with Administrator Firebase Auth credentials</p>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-5 relative">
           {error && (
-            <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm font-medium text-center">
-              {error}
+            <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-300 text-sm font-medium flex items-center gap-2.5">
+              <ShieldAlert className="w-5 h-5 text-rose-400 flex-shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider pl-1">Facility</label>
-            <select
-              value={selectedCompCode}
-              onChange={e => setSelectedCompCode(e.target.value)}
-              className="w-full bg-[#161E28] border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-teal-500/50"
-            >
-              {companies.map(c => (
-                <option key={c.code} value={c.code}>{c.name} ({c.code})</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider pl-1">Employee ID</label>
+            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider pl-1">Administrator Email</label>
             <div className="relative">
-              <UserCircle className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
               <input
-                type="text"
-                placeholder="e.g. TL01"
-                value={employeeId}
-                onChange={e => setEmployeeId(e.target.value)}
+                type="email"
+                placeholder="admin@dietaryops.com"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                autoComplete="email"
+                required
                 className="w-full bg-[#161E28] border border-slate-700 rounded-xl pl-11 pr-4 py-3 text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider pl-1">4-Digit PIN</label>
+            <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider pl-1">Password</label>
             <div className="relative">
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
               <input
                 type="password"
-                placeholder="••••"
-                maxLength={4}
-                value={pin}
-                onChange={e => setPin(e.target.value)}
-                className="w-full bg-[#161E28] border border-slate-700 rounded-xl pl-11 pr-4 py-3 text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-teal-500/50 tracking-widest font-mono"
+                placeholder="••••••••"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                className="w-full bg-[#161E28] border border-slate-700 rounded-xl pl-11 pr-4 py-3 text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-teal-500/50"
               />
             </div>
           </div>
@@ -115,14 +99,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ companies, onLogin }) 
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full bg-teal-600 hover:bg-teal-500 text-white font-bold py-3.5 rounded-xl transition-all shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2 mt-4"
+            className="w-full bg-teal-600 hover:bg-teal-500 text-white font-bold py-3.5 rounded-xl transition-all shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2 mt-4 cursor-pointer disabled:opacity-50"
           >
             {isLoading ? (
               <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
             ) : (
               <>
                 <LogIn className="w-5 h-5" />
-                Sign In to Dashboard
+                Sign In to Admin Dashboard
               </>
             )}
           </button>
