@@ -24,21 +24,31 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/companies/$(companyCode)/users/$(request.auth.uid)).data;
     }
 
-    // Checks if user is active member of specified company
-    function isCompanyMember(companyCode) {
-      return isGlobalAdmin() || (
-        isAuthenticated() &&
+    // Checks if user is an active staff record keyed by auth UID under the company
+    function isActiveCompanyUser(companyCode) {
+      return isAuthenticated() &&
         exists(/databases/$(database)/documents/companies/$(companyCode)/users/$(request.auth.uid)) &&
-        getCompanyUserData(companyCode).active == true
-      );
+        getCompanyUserData(companyCode).active == true;
+    }
+
+    // Checks if auth UID is an active registered device for the company
+    function isActiveCompanyDevice(companyCode) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/companies/$(companyCode)/devices/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/companies/$(companyCode)/devices/$(request.auth.uid)).data.active == true;
     }
 
     // Checks if user is active Admin of specified company
     function isCompanyAdmin(companyCode) {
       return isGlobalAdmin() || (
-        isCompanyMember(companyCode) &&
+        isActiveCompanyUser(companyCode) &&
         getCompanyUserData(companyCode).role in ['SUPER_ADMIN', 'ADMIN', 'DEPT_ADMIN']
       );
+    }
+
+    // Checks if caller is a scoped admin OR an active registered device for the company
+    function isCompanyMember(companyCode) {
+      return isCompanyAdmin(companyCode) || isActiveCompanyDevice(companyCode);
     }
 
     // Protected Global Admin User Profiles (Web Dashboard)
@@ -47,27 +57,41 @@ service cloud.firestore {
       allow write: if isGlobalAdmin();
     }
 
+    // Legacy root collections are explicitly denied; all data must be company-scoped
+    match /catalog/{doc=**} {
+      allow read, write: if false;
+    }
+
+    match /scan_logs/{doc=**} {
+      allow read, write: if false;
+    }
+
     // Company document & scoped collections
     match /companies/{companyCode} {
       allow read: if isCompanyMember(companyCode);
       allow write: if isGlobalAdmin();
 
-      // Staff users under company
-      match /users/{userId} {
-        allow read: if isCompanyMember(companyCode);
-        allow write: if isCompanyAdmin(companyCode);
+      // Staff users under company: members may get by employeeId; only scoped admins list/write
+      match /users/{employeeId} {
+        allow get: if isCompanyMember(companyCode);
+        allow list, write: if isCompanyAdmin(companyCode);
+      }
+
+      // Registered dock devices: admins manage; each device may read its own doc
+      match /devices/{deviceUid} {
+        allow get: if isCompanyAdmin(companyCode) ||
+          (isAuthenticated() && request.auth.uid == deviceUid);
+        allow list, write: if isCompanyAdmin(companyCode);
       }
 
       // Catalog items under company
       match /catalog/{itemDoc} {
-        allow read: if isCompanyMember(companyCode);
-        allow write: if isCompanyMember(companyCode);
+        allow read, write: if isCompanyMember(companyCode);
       }
 
       // Scan logs under company
       match /scan_logs/{logDoc} {
-        allow read: if isCompanyMember(companyCode);
-        allow write: if isCompanyMember(companyCode);
+        allow read, write: if isCompanyMember(companyCode);
       }
 
       // Floor notes and error logs
