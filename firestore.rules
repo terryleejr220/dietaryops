@@ -7,60 +7,79 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isAdmin() {
+    // Checks if authenticated user is an active Global Admin in /admins/{uid} or has admin claim
+    function isGlobalAdmin() {
       return isAuthenticated() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.admin == true
+        request.auth.token.admin == true ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['SUPER_ADMIN', 'ADMIN']
+        )
       );
     }
 
-    function isCompanyAdmin(companyCode) {
-      return isAdmin() || (
+    // Helper to get company staff user data
+    function getCompanyUserData(companyCode) {
+      return get(/databases/$(database)/documents/companies/$(companyCode)/users/$(request.auth.uid)).data;
+    }
+
+    // Checks if user is active member of specified company
+    function isCompanyMember(companyCode) {
+      return isGlobalAdmin() || (
         isAuthenticated() &&
         exists(/databases/$(database)/documents/companies/$(companyCode)/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/companies/$(companyCode)/users/$(request.auth.uid)).data.role in ['ADMIN', 'SUPER_ADMIN', 'DEPT_ADMIN']
+        getCompanyUserData(companyCode).active == true
       );
     }
 
-    // Protected Admin User Profiles (for Web Dashboard Admin Portal access)
-    match /admins/{userId} {
-      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
-      allow write: if isAdmin();
+    // Checks if user is active Admin of specified company
+    function isCompanyAdmin(companyCode) {
+      return isGlobalAdmin() || (
+        isCompanyMember(companyCode) &&
+        getCompanyUserData(companyCode).role in ['SUPER_ADMIN', 'ADMIN', 'DEPT_ADMIN']
+      );
     }
 
-    // Company document
+    // Protected Global Admin User Profiles (Web Dashboard)
+    match /admins/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isGlobalAdmin());
+      allow write: if isGlobalAdmin();
+    }
+
+    // Company document & scoped collections
     match /companies/{companyCode} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin() || isCompanyAdmin(companyCode);
+      allow read: if isCompanyMember(companyCode);
+      allow write: if isGlobalAdmin();
 
       // Staff users under company
       match /users/{userId} {
-        allow read: if isAuthenticated();
+        allow read: if isCompanyMember(companyCode);
         allow write: if isCompanyAdmin(companyCode);
       }
 
       // Catalog items under company
       match /catalog/{itemDoc} {
-        allow read: if isAuthenticated();
-        allow write: if isAuthenticated();
+        allow read: if isCompanyMember(companyCode);
+        allow write: if isCompanyMember(companyCode);
       }
 
       // Scan logs under company
       match /scan_logs/{logDoc} {
-        allow read: if isAuthenticated();
-        allow write: if isAuthenticated();
+        allow read: if isCompanyMember(companyCode);
+        allow write: if isCompanyMember(companyCode);
       }
 
       // Floor notes and error logs
       match /floor_notes/{noteDoc} {
         allow read: if isCompanyAdmin(companyCode);
-        allow create: if true;
+        allow create: if isCompanyMember(companyCode);
         allow update, delete: if isCompanyAdmin(companyCode);
       }
 
       match /error_logs/{errorDoc} {
         allow read: if isCompanyAdmin(companyCode);
-        allow create: if true;
+        allow create: if isCompanyMember(companyCode);
         allow update, delete: if isCompanyAdmin(companyCode);
       }
     }
