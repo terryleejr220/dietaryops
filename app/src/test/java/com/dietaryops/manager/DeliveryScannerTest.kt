@@ -625,6 +625,60 @@ class DeliveryScannerTest {
     }
 
     @Test
+    fun testDualKeyGtin14And12DigitUpcMatching() {
+        // GTIN-14 case code 10074865123408 maps to 12-digit UPC 074865123408
+        val rawGtin14 = "10074865123408"
+        val normalized12 = SyscoUpcNormalizer.normalize(rawGtin14)
+        assertEquals("074865123408", normalized12)
+
+        val catalogItem = CatalogItem(
+            syscoUpc = "074865123408",
+            name = "Sysco Sliced Beef",
+            category = "Proteins & Frozen",
+            alternateBarcodes = "10074865123408"
+        )
+
+        val queryCore = rawGtin14.substring(2, 14)
+        val itemCore = catalogItem.syscoUpc.replace(Regex("[^0-9]"), "").dropWhile { it == '0' }
+        assertEquals(queryCore.dropWhile { it == '0' }, itemCore)
+    }
+
+    @Test
+    fun testGtin14PromotesNewBarcodesAndDeduplicatesAlternates() {
+        val oldPrimaryUpc = "074865123408"
+        val newScannedGtin14 = "10074865123408"
+
+        val catalogItem = CatalogItem(
+            syscoUpc = oldPrimaryUpc,
+            name = "Sysco Roast Beef",
+            category = "Proteins & Frozen",
+            alternateBarcodes = "074865123408, 074865999999"
+        )
+
+        val currentAlts = catalogItem.alternateBarcodes
+            .split(",")
+            .map { SyscoUpcNormalizer.normalize(it.trim()).ifBlank { it.trim() } }
+            .filter { it.isNotBlank() }
+            .toMutableList()
+
+        if (catalogItem.syscoUpc.isNotBlank() && !currentAlts.contains(catalogItem.syscoUpc)) {
+            currentAlts.add(0, catalogItem.syscoUpc)
+        }
+        currentAlts.removeAll { it.equals(newScannedGtin14, ignoreCase = true) }
+        val updatedAlts = currentAlts.distinct().joinToString(", ")
+
+        val updatedItem = catalogItem.copy(
+            syscoUpc = newScannedGtin14,
+            alternateBarcodes = updatedAlts
+        )
+
+        assertEquals("10074865123408", updatedItem.syscoUpc)
+        assertTrue(updatedItem.alternateBarcodes.contains("074865123408"))
+        assertTrue(updatedItem.alternateBarcodes.contains("074865999999"))
+        assertFalse(updatedItem.alternateBarcodes.split(",").map { it.trim() }.contains("10074865123408"))
+    }
+
+    @Test
     fun test5DigitPiazzaItemNumberHandling() {
         val csvStr = """
             Piazza Item #, Product, Category, Unit, Quantity
