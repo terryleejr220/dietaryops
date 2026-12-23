@@ -62,7 +62,7 @@ export const StaffRoster: React.FC<StaffRosterProps> = ({
       role,
       pin: pin.trim(),
       badgeToken: editingUser?.badgeToken || `TKN-${Math.floor(100000 + Math.random() * 900000)}`,
-      active: true
+      active: editingUser?.active ?? true
     };
 
     await onSaveUser(userData);
