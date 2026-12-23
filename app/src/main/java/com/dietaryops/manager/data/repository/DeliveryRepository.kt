@@ -44,7 +44,9 @@ class DeliveryRepository(context: Context) {
     private val catalogDao = db.catalogItemDao()
     private val scanRecordDao = db.scanRecordDao()
     private val expirationRuleDao = db.expirationRuleDao()
-    val firestoreRepository = FirestoreRepository()
+    val firestoreRepository = FirestoreRepository(
+        companyCodeProvider = { settingsManager.companyCode }
+    )
 
     private val okHttpClient = OkHttpClient.Builder()
         .followRedirects(true)

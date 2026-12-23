@@ -25,37 +25,53 @@ class FirestoreRepository(
         } catch (_: Exception) {
             null
         }
-    }
+    },
+    private val companyCodeProvider: () -> String = { "" }
 ) {
     val firestore: FirebaseFirestore?
         get() = lazyFirestore.value
 
-    fun getCompanyDocument(companyCode: String) =
-        firestore?.collection("companies")?.document(companyCode.trim().uppercase())
+    private fun resolveCompanyCode(companyCode: String? = null): String {
+        val raw = if (!companyCode.isNullOrBlank()) companyCode else companyCodeProvider()
+        return raw.trim().uppercase()
+    }
+
+    fun getCompanyDocument(companyCode: String): com.google.firebase.firestore.DocumentReference? {
+        val cleanCode = companyCode.trim().uppercase()
+        if (cleanCode.isBlank()) return null
+        return firestore?.collection("companies")?.document(cleanCode)
+    }
 
     private fun getCatalogCollection(companyCode: String? = null) =
-        if (!companyCode.isNullOrBlank()) {
-            getCompanyDocument(companyCode)?.collection("catalog")
-        } else {
-            firestore?.collection("catalog")
-        }
+        resolveCompanyCode(companyCode)
+            .takeIf { it.isNotBlank() }
+            ?.let { getCompanyDocument(it)?.collection("catalog") }
 
     private fun getScanLogsCollection(companyCode: String? = null) =
-        if (!companyCode.isNullOrBlank()) {
-            getCompanyDocument(companyCode)?.collection("scan_logs")
-        } else {
-            firestore?.collection("scan_logs")
+        resolveCompanyCode(companyCode)
+            .takeIf { it.isNotBlank() }
+            ?.let { getCompanyDocument(it)?.collection("scan_logs") }
+
+    private fun requireCatalogCollection(companyCode: String? = null): Result<com.google.firebase.firestore.CollectionReference> {
+        if (firestore == null) {
+            return Result.failure(Exception("Firestore instance unavailable"))
         }
+        val col = getCatalogCollection(companyCode)
+            ?: return Result.failure(Exception("Facility companyCode is required for Firestore catalog access"))
+        return Result.success(col)
+    }
 
-    private val catalogCollection
-        get() = getCatalogCollection(null)
+    private fun requireScanLogsCollection(companyCode: String? = null): Result<com.google.firebase.firestore.CollectionReference> {
+        if (firestore == null) {
+            return Result.failure(Exception("Firestore instance unavailable"))
+        }
+        val col = getScanLogsCollection(companyCode)
+            ?: return Result.failure(Exception("Facility companyCode is required for Firestore scan log access"))
+        return Result.success(col)
+    }
 
-    private val scanLogsCollection
-        get() = getScanLogsCollection(null)
-
-    suspend fun saveCatalogItem(item: CatalogItem): Result<Unit> {
-        val col =
-            catalogCollection ?: return Result.failure(Exception("Firestore instance unavailable"))
+    suspend fun saveCatalogItem(item: CatalogItem, companyCode: String? = null): Result<Unit> {
+        val col = requireCatalogCollection(companyCode).getOrElse { return Result.failure(it) }
         return try {
             val docId = item.syscoUpc.ifBlank { item.name }
             val data = mapOf(
@@ -78,9 +94,8 @@ class FirestoreRepository(
         }
     }
 
-    suspend fun addScanRecord(record: ScanRecord): Result<Unit> {
-        val col =
-            scanLogsCollection ?: return Result.failure(Exception("Firestore instance unavailable"))
+    suspend fun addScanRecord(record: ScanRecord, companyCode: String? = null): Result<Unit> {
+        val col = requireScanLogsCollection(companyCode).getOrElse { return Result.failure(it) }
         return try {
             val docId = record.id
             val data = mapOf(
@@ -105,9 +120,12 @@ class FirestoreRepository(
         }
     }
 
-    suspend fun updateScanRecordOnHandAmount(recordId: String, onHandAmount: Double): Result<Unit> {
-        val col =
-            scanLogsCollection ?: return Result.failure(Exception("Firestore instance unavailable"))
+    suspend fun updateScanRecordOnHandAmount(
+        recordId: String,
+        onHandAmount: Double,
+        companyCode: String? = null
+    ): Result<Unit> {
+        val col = requireScanLogsCollection(companyCode).getOrElse { return Result.failure(it) }
         return try {
             col.document(recordId).update("onHandAmount", onHandAmount).await()
             Result.success(Unit)
@@ -116,9 +134,8 @@ class FirestoreRepository(
         }
     }
 
-    suspend fun markRecordPrinted(recordId: String): Result<Unit> {
-        val col =
-            scanLogsCollection ?: return Result.failure(Exception("Firestore instance unavailable"))
+    suspend fun markRecordPrinted(recordId: String, companyCode: String? = null): Result<Unit> {
+        val col = requireScanLogsCollection(companyCode).getOrElse { return Result.failure(it) }
         return try {
             col.document(recordId).update("printed", true).await()
             Result.success(Unit)
@@ -127,9 +144,8 @@ class FirestoreRepository(
         }
     }
 
-    suspend fun deleteScanRecord(recordId: String): Result<Unit> {
-        val col =
-            scanLogsCollection ?: return Result.failure(Exception("Firestore instance unavailable"))
+    suspend fun deleteScanRecord(recordId: String, companyCode: String? = null): Result<Unit> {
+        val col = requireScanLogsCollection(companyCode).getOrElse { return Result.failure(it) }
         return try {
             col.document(recordId).delete().await()
             Result.success(Unit)
@@ -138,9 +154,8 @@ class FirestoreRepository(
         }
     }
 
-    suspend fun deleteCatalogItem(upc: String): Result<Unit> {
-        val col =
-            catalogCollection ?: return Result.failure(Exception("Firestore instance unavailable"))
+    suspend fun deleteCatalogItem(upc: String, companyCode: String? = null): Result<Unit> {
+        val col = requireCatalogCollection(companyCode).getOrElse { return Result.failure(it) }
         return try {
             col.document(upc).delete().await()
             Result.success(Unit)
@@ -149,9 +164,8 @@ class FirestoreRepository(
         }
     }
 
-    suspend fun fetchCatalog(): Result<List<CatalogItem>> {
-        val col =
-            catalogCollection ?: return Result.failure(Exception("Firestore instance unavailable"))
+    suspend fun fetchCatalog(companyCode: String? = null): Result<List<CatalogItem>> {
+        val col = requireCatalogCollection(companyCode).getOrElse { return Result.failure(it) }
         return try {
             val snapshot = col.get().await()
             val items = snapshot.documents.mapNotNull { doc ->
@@ -177,9 +191,8 @@ class FirestoreRepository(
         }
     }
 
-    suspend fun fetchScanRecords(): Result<List<ScanRecord>> {
-        val col =
-            scanLogsCollection ?: return Result.failure(Exception("Firestore instance unavailable"))
+    suspend fun fetchScanRecords(companyCode: String? = null): Result<List<ScanRecord>> {
+        val col = requireScanLogsCollection(companyCode).getOrElse { return Result.failure(it) }
         return try {
             val snapshot = col.get().await()
             val records = snapshot.documents.mapNotNull { doc ->
@@ -212,23 +225,27 @@ class FirestoreRepository(
 
     suspend fun fetchCompanyProfile(companyCode: String): Result<CompanyProfile?> {
         val fs = firestore ?: return Result.failure(Exception("Firestore unavailable"))
+        val cleanCode = companyCode.trim().uppercase()
+        if (cleanCode.isBlank()) {
+            return Result.failure(Exception("Facility companyCode is required"))
+        }
         return try {
             val doc =
-                fs.collection("companies").document(companyCode.trim().uppercase()).get().await()
+                fs.collection("companies").document(cleanCode).get().await()
             if (!doc.exists()) {
                 return Result.success(null)
             }
             val profile = CompanyProfile(
                 companyId = doc.getString("companyId") ?: doc.id,
-                name = doc.getString("name") ?: "Company $companyCode",
-                code = doc.getString("code") ?: companyCode.trim().uppercase(),
+                name = doc.getString("name") ?: "Company $cleanCode",
+                code = doc.getString("code") ?: cleanCode,
                 spreadsheetId = doc.getString("spreadsheetId") ?: "",
                 webAppUrl = doc.getString("webAppUrl") ?: "",
                 departments = (doc.get("departments") as? List<*>)?.mapNotNull { it?.toString() }
                     ?: listOf("Dietary"),
                 departmentTabs = (doc.get("departmentTabs") as? Map<*, *>)?.entries?.associate {
                     it.key.toString() to it.value.toString()
-                } ?: mapOf("Dietary" to "Delivery Log"),
+                } ?: mapOf("Dietary" to "Delivery Scan Log"),
                 active = doc.getBoolean("active") ?: true
             )
             Result.success(profile)
@@ -239,11 +256,19 @@ class FirestoreRepository(
 
     suspend fun fetchStaffUser(companyCode: String, employeeId: String): Result<StaffUser?> {
         val fs = firestore ?: return Result.failure(Exception("Firestore unavailable"))
+        val cleanCode = companyCode.trim().uppercase()
+        val cleanEmpId = employeeId.trim().uppercase()
+        if (cleanCode.isBlank()) {
+            return Result.failure(Exception("Facility companyCode is required"))
+        }
+        if (cleanEmpId.isBlank()) {
+            return Result.failure(Exception("Employee ID is required"))
+        }
         return try {
             val doc = fs.collection("companies")
-                .document(companyCode.trim().uppercase())
+                .document(cleanCode)
                 .collection("users")
-                .document(employeeId.trim().uppercase())
+                .document(cleanEmpId)
                 .get()
                 .await()
 
@@ -253,8 +278,8 @@ class FirestoreRepository(
 
             val user = StaffUser(
                 employeeId = doc.getString("employeeId") ?: doc.id,
-                displayName = doc.getString("displayName") ?: "Staff $employeeId",
-                companyCode = companyCode.trim().uppercase(),
+                displayName = doc.getString("displayName") ?: "Staff $cleanEmpId",
+                companyCode = cleanCode,
                 department = doc.getString("department") ?: "Dietary",
                 role = StaffRole.fromString(doc.getString("role")),
                 pin = doc.getString("pin") ?: "",
@@ -273,15 +298,17 @@ class FirestoreRepository(
         badgeToken: String
     ): Result<StaffUser> {
         val userResult = fetchStaffUser(companyCode, employeeId)
-        val user = userResult.getOrNull()
+        val user = userResult.getOrElse { return Result.failure(it) }
             ?: return Result.failure(Exception("Employee ID '$employeeId' not found for facility '$companyCode'"))
 
         if (!user.active) {
             return Result.failure(Exception("Employee profile is currently inactive"))
         }
 
-        // Verify badgeToken if configured on server, otherwise allow ID match
-        if (user.badgeToken.isNotBlank() && badgeToken.isNotBlank() && user.badgeToken != badgeToken) {
+        // Never allow a blank badgeToken to bypass verification when a server token is set
+        if (user.badgeToken.isNotBlank() &&
+            (badgeToken.isBlank() || user.badgeToken != badgeToken.trim())
+        ) {
             return Result.failure(Exception("Invalid or revoked badge token"))
         }
 
@@ -294,14 +321,19 @@ class FirestoreRepository(
         pin: String
     ): Result<StaffUser> {
         val userResult = fetchStaffUser(companyCode, employeeId)
-        val user = userResult.getOrNull()
+        val user = userResult.getOrElse { return Result.failure(it) }
             ?: return Result.failure(Exception("Employee ID '$employeeId' not found for facility '$companyCode'"))
 
         if (!user.active) {
             return Result.failure(Exception("Employee profile is currently inactive"))
         }
 
-        if (user.pin.isNotBlank() && user.pin != pin.trim()) {
+        // Fail closed when no server PIN is configured
+        if (user.pin.isBlank()) {
+            return Result.failure(Exception("PIN login is not configured for this employee"))
+        }
+
+        if (user.pin != pin.trim()) {
             return Result.failure(Exception("Incorrect PIN"))
         }
 

@@ -38,7 +38,9 @@ enum class LoginTab {
 @Composable
 fun BadgeLoginDialog(
     settingsManager: SettingsManager,
-    firestoreRepository: FirestoreRepository = remember { FirestoreRepository() },
+    firestoreRepository: FirestoreRepository = remember {
+        FirestoreRepository(companyCodeProvider = { settingsManager.companyCode })
+    },
     onDismiss: () -> Unit,
     onLoginSuccess: (StaffUser) -> Unit
 ) {
@@ -52,26 +54,34 @@ fun BadgeLoginDialog(
 
     val companyCode = settingsManager.companyCode
 
-    fun resolveLocalStaffUser(empId: String): StaffUser? {
-        val clean = empId.trim().uppercase()
-        return when {
-            clean == "AD99" || clean == "ADMIN" -> StaffUser(
-                employeeId = "AD99",
-                displayName = "System Administrator",
-                companyCode = companyCode,
-                department = settingsManager.department,
-                role = StaffRole.SUPER_ADMIN
-            )
+    fun isOfflineOrUnavailable(err: Throwable): Boolean {
+        if (err is com.google.firebase.firestore.FirebaseFirestoreException) {
+            return err.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE ||
+                err.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+        }
+        val msg = err.message.orEmpty()
+        return msg.contains("Firestore unavailable", ignoreCase = true) ||
+            msg.contains("Firestore instance unavailable", ignoreCase = true)
+    }
 
-            clean.isNotBlank() && clean.equals(settingsManager.employeeId, ignoreCase = true) -> StaffUser(
-                employeeId = settingsManager.employeeId,
+    // Offline continuation is allowed ONLY for an already-signed-in operator session.
+    fun resolveActiveOfflineOperator(empId: String): StaffUser? {
+        val clean = empId.trim().uppercase()
+        val activeEmpId = settingsManager.employeeId.trim()
+        return if (
+            clean.isNotBlank() &&
+            activeEmpId.isNotBlank() &&
+            clean.equals(activeEmpId, ignoreCase = true)
+        ) {
+            StaffUser(
+                employeeId = activeEmpId,
                 displayName = settingsManager.staffName,
                 companyCode = companyCode,
                 department = settingsManager.department,
                 role = StaffRole.fromString(settingsManager.staffRole)
             )
-
-            else -> null
+        } else {
+            null
         }
     }
 
@@ -108,14 +118,19 @@ fun BadgeLoginDialog(
 
                 onLoginSuccess(user)
             }.onFailure { err ->
-                // Fallback for offline or local supervisor mode
-                val localUser = resolveLocalStaffUser(scanEmployeeId)
-                if (localUser != null) {
-                    successUser = localUser
-                    settingsManager.currentStaffUser = localUser
-                    onLoginSuccess(localUser)
+                // Allow offline continuation only when Firestore is unreachable and the
+                // scanned badge matches the already-signed-in operator session.
+                val activeOperator = if (isOfflineOrUnavailable(err)) {
+                    resolveActiveOfflineOperator(scanEmployeeId)
                 } else {
-                    errorMessage = err.message ?: "Invalid badge scanned"
+                    null
+                }
+                if (activeOperator != null) {
+                    successUser = activeOperator
+                    settingsManager.currentStaffUser = activeOperator
+                    onLoginSuccess(activeOperator)
+                } else {
+                    errorMessage = err.message ?: "Badge verification failed"
                 }
             }
             isVerifying = false
@@ -156,27 +171,20 @@ fun BadgeLoginDialog(
 
                 onLoginSuccess(user)
             }.onFailure { err ->
-                // Fallback / local check with strict PIN security for Admin
+                // No hardcoded fallback PINs. Show the real error, and allow offline
+                // continuation only for the already-signed-in operator session.
                 val cleanEmpId = employeeIdInput.trim().uppercase()
-                val isAdminId = cleanEmpId == "AD99" || cleanEmpId == "ADMIN"
-                val localUser = when {
-                    isAdminId && (pinInput == "2200" || pinInput == "9999") -> resolveLocalStaffUser(
-                        cleanEmpId
-                    )
-
-                    !isAdminId && (pinInput == "1234" || pinInput == "2200") -> resolveLocalStaffUser(
-                        cleanEmpId
-                    )
-
-                    else -> null
-                }
-                if (localUser != null) {
-                    successUser = localUser
-                    settingsManager.currentStaffUser = localUser
-                    onLoginSuccess(localUser)
+                val activeOperator = if (isOfflineOrUnavailable(err)) {
+                    resolveActiveOfflineOperator(cleanEmpId)
                 } else {
-                    errorMessage = if (isAdminId) "Admin PIN required (2200)" else (err.message
-                        ?: "Incorrect PIN")
+                    null
+                }
+                if (activeOperator != null) {
+                    successUser = activeOperator
+                    settingsManager.currentStaffUser = activeOperator
+                    onLoginSuccess(activeOperator)
+                } else {
+                    errorMessage = err.message ?: "PIN verification failed"
                 }
             }
             isVerifying = false

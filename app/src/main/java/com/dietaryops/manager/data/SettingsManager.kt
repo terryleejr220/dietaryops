@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.widget.Toast
+import androidx.core.content.edit
+import java.net.URI
 
 /**
  * Facility configuration for DietaryOps.
@@ -115,9 +117,7 @@ class SettingsManager(context: Context) {
         get() = prefs.getString(KEY_DEPARTMENT, "Dietary") ?: "Dietary"
         set(value) {
             val clean = value.trim()
-            prefs.edit().putString(KEY_DEPARTMENT, clean).apply()
-            // Automatically switch sheet tab when department toggles to maintain total isolation
-            departmentSheetTab =
+            val tab =
                 if (clean.equals("Environmental Services", ignoreCase = true) || clean.equals(
                         "EVS",
                         ignoreCase = true
@@ -127,6 +127,11 @@ class SettingsManager(context: Context) {
                 } else {
                     "Delivery Scan Log"
                 }
+            // Automatically switch sheet tab when department toggles to maintain total isolation
+            prefs.edit {
+                putString(KEY_DEPARTMENT, clean)
+                putString(KEY_DEPARTMENT_SHEET_TAB, tab)
+            }
         }
 
     var departmentSheetTab: String
@@ -143,12 +148,24 @@ class SettingsManager(context: Context) {
             role = com.dietaryops.manager.data.model.StaffRole.fromString(staffRole)
         )
         set(value) {
-            employeeId = value.employeeId
-            staffName = value.displayName
-            staffInitials = value.initials
-            companyCode = value.companyCode
-            department = value.department
-            staffRole = value.role.name
+            val cleanDept = value.department.trim()
+            val tab =
+                if (cleanDept.equals("Environmental Services", ignoreCase = true) ||
+                    cleanDept.equals("EVS", ignoreCase = true)
+                ) {
+                    "EVS Scan Log"
+                } else {
+                    "Delivery Scan Log"
+                }
+            prefs.edit {
+                putString(KEY_EMPLOYEE_ID, value.employeeId.trim().uppercase())
+                putString(KEY_STAFF_NAME, value.displayName.trim())
+                putString(KEY_STAFF_INITIALS, value.initials.trim())
+                putString(KEY_COMPANY_CODE, value.companyCode.trim().uppercase())
+                putString(KEY_DEPARTMENT, cleanDept)
+                putString(KEY_DEPARTMENT_SHEET_TAB, tab)
+                putString(KEY_STAFF_ROLE, value.role.name.trim().uppercase())
+            }
         }
 
     /**
@@ -184,23 +201,29 @@ class SettingsManager(context: Context) {
             }
 
             LegacyMigrationAction.SEED_CENTURY_VILLA -> {
-                if (companyCode.isBlank()) companyCode = CVILLA_COMPANY_CODE
-                if (companyName.isBlank()) companyName = CVILLA_COMPANY_NAME
-                if (sheetId.isBlank()) sheetId = CVILLA_SHEET_ID
-                if (webAppUrl.isBlank()) webAppUrl = CVILLA_WEB_APP_URL
-                if (publishedWebUrl.isBlank()) publishedWebUrl = CVILLA_PUBLISHED_WEB_URL
-                if (liveDashboardUrl.isBlank()) liveDashboardUrl = CVILLA_LIVE_DASHBOARD_URL
-                if (kitchenDashboardUrl.isBlank()) {
-                    kitchenDashboardUrl = CVILLA_KITCHEN_DASHBOARD_URL
+                prefs.edit {
+                    if (companyCode.isBlank()) putString(KEY_COMPANY_CODE, CVILLA_COMPANY_CODE)
+                    if (companyName.isBlank()) putString(KEY_COMPANY_NAME, CVILLA_COMPANY_NAME)
+                    if (sheetId.isBlank()) putString(KEY_SHEET_ID, CVILLA_SHEET_ID)
+                    if (webAppUrl.isBlank()) putString(KEY_WEB_APP_URL, CVILLA_WEB_APP_URL)
+                    if (publishedWebUrl.isBlank()) {
+                        putString(KEY_PUBLISHED_WEB_URL, CVILLA_PUBLISHED_WEB_URL)
+                    }
+                    if (liveDashboardUrl.isBlank()) {
+                        putString(KEY_LIVE_DASHBOARD_URL, CVILLA_LIVE_DASHBOARD_URL)
+                    }
+                    if (kitchenDashboardUrl.isBlank()) {
+                        putString(KEY_KITCHEN_DASHBOARD_URL, CVILLA_KITCHEN_DASHBOARD_URL)
+                    }
+                    if (staffName.isBlank()) putString(KEY_STAFF_NAME, LEGACY_STAFF_NAME)
+                    if (staffInitials.isBlank()) {
+                        putString(KEY_STAFF_INITIALS, LEGACY_STAFF_INITIALS)
+                    }
+                    if (employeeId.isBlank()) putString(KEY_EMPLOYEE_ID, LEGACY_EMPLOYEE_ID)
+                    putString(KEY_DEPARTMENT_SHEET_TAB, defaultTabForCurrentDepartment)
+                    putBoolean(KEY_FACILITY_CONFIGURED, true)
+                    putBoolean(KEY_LEGACY_MIGRATION_DONE, true)
                 }
-                if (staffName.isBlank()) staffName = LEGACY_STAFF_NAME
-                if (staffInitials.isBlank()) staffInitials = LEGACY_STAFF_INITIALS
-                if (employeeId.isBlank()) employeeId = LEGACY_EMPLOYEE_ID
-                departmentSheetTab = defaultTabForCurrentDepartment
-                prefs.edit()
-                    .putBoolean(KEY_FACILITY_CONFIGURED, true)
-                    .putBoolean(KEY_LEGACY_MIGRATION_DONE, true)
-                    .apply()
             }
 
             LegacyMigrationAction.KEEP_CUSTOM_FACILITY -> {
@@ -229,15 +252,17 @@ class SettingsManager(context: Context) {
      * use the setup QR or manual entry instead.
      */
     fun loadCenturyVillaPreset() {
-        companyCode = CVILLA_COMPANY_CODE
-        companyName = CVILLA_COMPANY_NAME
-        sheetId = CVILLA_SHEET_ID
-        webAppUrl = CVILLA_WEB_APP_URL
-        publishedWebUrl = CVILLA_PUBLISHED_WEB_URL
-        liveDashboardUrl = CVILLA_LIVE_DASHBOARD_URL
-        kitchenDashboardUrl = CVILLA_KITCHEN_DASHBOARD_URL
-        departmentSheetTab = defaultTabForCurrentDepartment
-        isFacilityConfigured = true
+        prefs.edit {
+            putString(KEY_COMPANY_CODE, CVILLA_COMPANY_CODE)
+            putString(KEY_COMPANY_NAME, CVILLA_COMPANY_NAME)
+            putString(KEY_SHEET_ID, CVILLA_SHEET_ID)
+            putString(KEY_WEB_APP_URL, CVILLA_WEB_APP_URL)
+            putString(KEY_PUBLISHED_WEB_URL, CVILLA_PUBLISHED_WEB_URL)
+            putString(KEY_LIVE_DASHBOARD_URL, CVILLA_LIVE_DASHBOARD_URL)
+            putString(KEY_KITCHEN_DASHBOARD_URL, CVILLA_KITCHEN_DASHBOARD_URL)
+            putString(KEY_DEPARTMENT_SHEET_TAB, defaultTabForCurrentDepartment)
+            putBoolean(KEY_FACILITY_CONFIGURED, true)
+        }
     }
 
     /**
@@ -247,14 +272,16 @@ class SettingsManager(context: Context) {
      * kept; they belong to the operator, not the facility routing.
      */
     fun clearFacilityConfig() {
-        companyCode = ""
-        companyName = ""
-        sheetId = ""
-        webAppUrl = ""
-        publishedWebUrl = ""
-        liveDashboardUrl = ""
-        kitchenDashboardUrl = ""
-        isFacilityConfigured = false
+        prefs.edit {
+            putString(KEY_COMPANY_CODE, "")
+            putString(KEY_COMPANY_NAME, "")
+            putString(KEY_SHEET_ID, "")
+            putString(KEY_WEB_APP_URL, "")
+            putString(KEY_PUBLISHED_WEB_URL, "")
+            putString(KEY_LIVE_DASHBOARD_URL, "")
+            putString(KEY_KITCHEN_DASHBOARD_URL, "")
+            putBoolean(KEY_FACILITY_CONFIGURED, false)
+        }
     }
 
     /**
@@ -276,19 +303,21 @@ class SettingsManager(context: Context) {
         val cleanSheetId = sheetIdValue.trim()
         val cleanWebAppUrl = webAppUrlValue.trim()
         if (cleanCode.isBlank() || cleanName.isBlank() ||
-            cleanSheetId.isBlank() || !cleanWebAppUrl.startsWith("http", ignoreCase = true)
+            cleanSheetId.isBlank() || !isValidHttpsUrl(cleanWebAppUrl)
         ) {
             return false
         }
-        companyCode = cleanCode
-        companyName = cleanName
-        sheetId = cleanSheetId
-        webAppUrl = cleanWebAppUrl
-        publishedWebUrl = publishedWebUrlValue.trim()
-        liveDashboardUrl = liveDashboardUrlValue.trim()
-        kitchenDashboardUrl = kitchenDashboardUrlValue.trim()
-        departmentSheetTab = defaultTabForCurrentDepartment
-        isFacilityConfigured = true
+        prefs.edit {
+            putString(KEY_COMPANY_CODE, cleanCode)
+            putString(KEY_COMPANY_NAME, cleanName)
+            putString(KEY_SHEET_ID, cleanSheetId)
+            putString(KEY_WEB_APP_URL, cleanWebAppUrl)
+            putString(KEY_PUBLISHED_WEB_URL, publishedWebUrlValue.trim())
+            putString(KEY_LIVE_DASHBOARD_URL, liveDashboardUrlValue.trim())
+            putString(KEY_KITCHEN_DASHBOARD_URL, kitchenDashboardUrlValue.trim())
+            putString(KEY_DEPARTMENT_SHEET_TAB, defaultTabForCurrentDepartment)
+            putBoolean(KEY_FACILITY_CONFIGURED, true)
+        }
         return true
     }
 
@@ -411,6 +440,21 @@ class SettingsManager(context: Context) {
         }
 
         /**
+         * Returns true only for absolute `https://` URLs with a non-blank host.
+         * Uses [URI] so validation also runs in pure JVM unit tests.
+         */
+        fun isValidHttpsUrl(rawUrl: String): Boolean {
+            val trimmed = rawUrl.trim()
+            if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+            return try {
+                val uri = URI(trimmed)
+                uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        /**
          * Parse `DOPS-SETUP:<CODE>:<NAME>:<SHEET_ID>:<WEB_APP_URL>`.
          * The URL itself contains colons, so everything after the sheet ID
          * is rejoined. Returns null for anything malformed or incomplete.
@@ -427,8 +471,7 @@ class SettingsManager(context: Context) {
                 webAppUrl = parts.subList(3, parts.size).joinToString(":").trim()
             )
             return if (setup.companyCode.isBlank() || setup.companyName.isBlank() ||
-                setup.sheetId.isBlank() ||
-                !setup.webAppUrl.startsWith("http", ignoreCase = true)
+                setup.sheetId.isBlank() || !isValidHttpsUrl(setup.webAppUrl)
             ) {
                 null
             } else {

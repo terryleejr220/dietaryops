@@ -1205,14 +1205,23 @@ fun SettingsScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    settingsManager.webAppUrl = webAppUrlInput
-                                    settingsManager.sheetId = sheetIdInput
-                                    settingsManager.publishedWebUrl = publishedWebUrlInput
-                                    settingsManager.isFacilityConfigured =
-                                        sheetIdInput.isNotBlank() && webAppUrlInput.isNotBlank()
+                                    val saved = settingsManager.configureFacility(
+                                        code = settingsManager.companyCode,
+                                        name = settingsManager.companyName,
+                                        sheetIdValue = sheetIdInput,
+                                        webAppUrlValue = webAppUrlInput,
+                                        publishedWebUrlValue = publishedWebUrlInput,
+                                        liveDashboardUrlValue = liveDashboardInput,
+                                        kitchenDashboardUrlValue = kitchenDashboardInput
+                                    )
+                                    val message = if (saved) {
+                                        "Saved Google Sheets config!"
+                                    } else {
+                                        "Facility code, name, sheet ID, and a valid https:// Web App URL are required."
+                                    }
                                     Toast.makeText(
                                         context,
-                                        "Saved Google Sheets config!",
+                                        message,
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 },
