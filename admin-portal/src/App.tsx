@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
   Building2, 
   Users, 
@@ -35,11 +35,16 @@ export const App: React.FC = () => {
   const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<NavTab>('STAFF');
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [selectedCompanyCode, setSelectedCompanyCode] = useState<string | null>(null);
   const [staffUsers, setStaffUsers] = useState<StaffUser[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const selectedCompany = useMemo(
+    () => (selectedCompanyCode ? companies.find(c => c.code === selectedCompanyCode) ?? null : null),
+    [companies, selectedCompanyCode]
+  );
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -48,14 +53,16 @@ export const App: React.FC = () => {
       const comps = await fetchCompanies();
       setCompanies(comps);
       if (comps.length > 0) {
-        const current = selectedCompany 
-          ? (comps.find(c => c.code === selectedCompany.code) || comps[0]) 
+        const current = selectedCompanyCode
+          ? (comps.find(c => c.code === selectedCompanyCode) || comps[0])
           : comps[0];
-        setSelectedCompany(current);
+        if (current.code !== selectedCompanyCode) {
+          setSelectedCompanyCode(current.code);
+        }
         const users = await fetchStaffUsers(current.code);
         setStaffUsers(users);
       } else {
-        setSelectedCompany(null);
+        setSelectedCompanyCode(null);
         setStaffUsers([]);
       }
     } catch (err: any) {
@@ -64,7 +71,7 @@ export const App: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedCompany]);
+  }, [selectedCompanyCode]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -81,7 +88,7 @@ export const App: React.FC = () => {
   }, [authUser, loadData]);
 
   const handleSelectCompany = async (comp: Company) => {
-    setSelectedCompany(comp);
+    setSelectedCompanyCode(comp.code);
     setIsRefreshing(true);
     setErrorBanner(null);
     try {
