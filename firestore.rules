@@ -10,7 +10,7 @@ service cloud.firestore {
     // Checks if authenticated user is an active Global Admin in /admins/{uid} or has admin claim
     function isGlobalAdmin() {
       return isAuthenticated() && (
-        request.auth.token.admin == true ||
+        request.auth.token.get('admin', false) == true ||
         (
           exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
           get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true &&

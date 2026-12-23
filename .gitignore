@@ -35,6 +35,8 @@ Thumbs.db
 .agent
 .kotlin
 
-# Admin Portal Web App
+# Admin Portal Web App & Emulator Rules Tests
 admin-portal/node_modules/
 admin-portal/dist/
+node_modules/
+*-debug.log

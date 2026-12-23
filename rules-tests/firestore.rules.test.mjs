@@ -218,4 +218,15 @@ describe('Firestore security rules', () => {
     await assertFails(setDoc(doc(db, 'companies', COMPANY_B, 'devices', 'dev-b'), { active: true }));
     await assertFails(getDoc(doc(db, 'companies', COMPANY_B, 'catalog', 'item-b')));
   });
+
+  it('allows doc-only global admin (no custom claims) to manage companies, users, and devices', async () => {
+    const db = testEnv.authenticatedContext(GLOBAL_ADMIN_UID).firestore();
+
+    await assertSucceeds(getDoc(doc(db, 'admins', GLOBAL_ADMIN_UID)));
+    await assertSucceeds(updateDoc(doc(db, 'companies', COMPANY_A), { active: true }));
+    await assertSucceeds(getDocs(collection(db, 'companies', COMPANY_A, 'users')));
+    await assertSucceeds(getDocs(collection(db, 'companies', COMPANY_A, 'devices')));
+    await assertSucceeds(getDocs(collection(db, 'companies', COMPANY_B, 'users')));
+    await assertSucceeds(getDocs(collection(db, 'companies', COMPANY_B, 'devices')));
+  });
 });
