@@ -22,6 +22,9 @@ class FirebaseAuthManager(
     val currentUser: FirebaseUser?
         get() = auth?.currentUser
 
+    val currentUid: String?
+        get() = currentUser?.uid
+
     val currentUserFlow: Flow<FirebaseUser?> = callbackFlow {
         val authInstance = auth
         if (authInstance == null) {
@@ -42,7 +45,7 @@ class FirebaseAuthManager(
         val authInstance = auth ?: return Result.failure(Exception("FirebaseAuth instance is null"))
         return try {
             val authResult =
-                authInstance.signInWithEmailAndPassword(email.trim(), password.trim()).await()
+                authInstance.signInWithEmailAndPassword(email.trim(), password).await()
             val user = authResult.user
             if (user != null) {
                 Result.success(user)

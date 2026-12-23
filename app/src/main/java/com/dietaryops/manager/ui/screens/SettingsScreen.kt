@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
@@ -50,6 +51,7 @@ import com.dietaryops.manager.util.DateCalculator
 import com.dietaryops.manager.util.ErrorLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -252,6 +254,34 @@ fun SettingsScreen(
     var passwordInput by remember { mutableStateOf("") }
     var isAuthLoading by remember { mutableStateOf(false) }
     var isFirestoreSyncing by remember { mutableStateOf(false) }
+    var deviceActivationStatus by remember { mutableStateOf<String?>(null) }
+    val activeUid = currentUser?.uid
+    val activeCompanyCode = settingsManager.companyCode.trim().uppercase()
+
+    LaunchedEffect(activeUid, activeCompanyCode) {
+        if (activeUid.isNullOrBlank() || activeCompanyCode.isBlank()) {
+            deviceActivationStatus = null
+            return@LaunchedEffect
+        }
+        val docRef = repository.firestoreRepository
+            .getCompanyDocument(activeCompanyCode)
+            ?.collection("devices")
+            ?.document(activeUid)
+        if (docRef == null) {
+            deviceActivationStatus = null
+            return@LaunchedEffect
+        }
+        deviceActivationStatus = try {
+            val snap = docRef.get().await()
+            when {
+                !snap.exists() -> "Not provisioned"
+                snap.getBoolean("active") == true -> "Active"
+                else -> "Inactive"
+            }
+        } catch (_: Exception) {
+            "Not provisioned"
+        }
+    }
 
     Column(
         modifier = modifier
@@ -1348,7 +1378,7 @@ fun SettingsScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                "Firebase Cloud Backend",
+                                "Dock Device Sign-In (setup once)",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1384,12 +1414,66 @@ fun SettingsScreen(
                                                 fontSize = 13.sp
                                             )
                                         }
-                                        OutlinedButton(
-                                            onClick = { authManager.signOut() },
-                                            modifier = Modifier.height(32.dp)
-                                        ) {
-                                            Text("Sign Out", fontSize = 11.sp)
+                                        if (isAdminUnlocked) {
+                                            OutlinedButton(
+                                                onClick = { authManager.signOut() },
+                                                modifier = Modifier.height(32.dp)
+                                            ) {
+                                                Text("Sign Out", fontSize = 11.sp)
+                                            }
                                         }
+                                    }
+                                    val uid = currentUser?.uid.orEmpty()
+                                    if (uid.isNotBlank()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            SelectionContainer(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    "UID: $uid",
+                                                    fontSize = 11.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val clipboard = context.getSystemService(
+                                                        Context.CLIPBOARD_SERVICE
+                                                    ) as ClipboardManager
+                                                    clipboard.setPrimaryClip(
+                                                        ClipData.newPlainText("Device UID", uid)
+                                                    )
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Device UID copied",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.ContentCopy,
+                                                    contentDescription = "Copy device UID",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    deviceActivationStatus?.let { status ->
+                                        val statusColor = when (status) {
+                                            "Active" -> FreshGreen
+                                            "Inactive" -> Color(0xFFDC2626)
+                                            else -> Color(0xFFB45309)
+                                        }
+                                        Text(
+                                            "Device status: $status",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = statusColor
+                                        )
                                     }
                                     Text(
                                         "Cloud Firestore offline persistence enabled. Scanned items sync automatically.",
@@ -1400,7 +1484,7 @@ fun SettingsScreen(
                             }
                         } else {
                             Text(
-                                "Sign in or create an account to sync inventory catalog & delivery scan logs across devices.",
+                                "Sign in with your admin-provisioned dock device account to sync inventory catalog & delivery scan logs.",
                                 fontSize = 12.sp,
                                 color = Color.Gray
                             )
@@ -1424,100 +1508,54 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
-                                        if (emailInput.isBlank() || passwordInput.isBlank()) {
-                                            Toast.makeText(
-                                                context,
-                                                "Enter email and password",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        } else {
-                                            isAuthLoading = true
-                                            coroutineScope.launch {
-                                                val result =
-                                                    authManager.signIn(emailInput, passwordInput)
-                                                isAuthLoading = false
-                                                result.onSuccess { user ->
-                                                    Toast.makeText(
-                                                        context,
-                                                        "Welcome back, ${user.email}!",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }.onFailure { err ->
-                                                    Toast.makeText(
-                                                        context,
-                                                        "Sign in failed: ${err.localizedMessage}",
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                }
-                                            }
-                                        }
-                                    },
-                                    enabled = !isAuthLoading,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    if (isAuthLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color.White
-                                        )
+                            Button(
+                                onClick = {
+                                    if (emailInput.isBlank() || passwordInput.isBlank()) {
+                                        Toast.makeText(
+                                            context,
+                                            "Enter email and password",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     } else {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.Login,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Sign In")
-                                    }
-                                }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        if (emailInput.isBlank() || passwordInput.isBlank()) {
-                                            Toast.makeText(
-                                                context,
-                                                "Enter email and password",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        } else {
-                                            isAuthLoading = true
-                                            coroutineScope.launch {
-                                                val result =
-                                                    authManager.signUp(emailInput, passwordInput)
-                                                isAuthLoading = false
-                                                result.onSuccess { user ->
-                                                    Toast.makeText(
-                                                        context,
-                                                        "Account created: ${user.email}!",
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                }.onFailure { err ->
-                                                    Toast.makeText(
-                                                        context,
-                                                        "Sign up failed: ${err.localizedMessage}",
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                }
+                                        isAuthLoading = true
+                                        coroutineScope.launch {
+                                            val result =
+                                                authManager.signIn(emailInput, passwordInput)
+                                            isAuthLoading = false
+                                            result.onSuccess { user ->
+                                                passwordInput = ""
+                                                Toast.makeText(
+                                                    context,
+                                                    "Welcome back, ${user.email}!",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }.onFailure { err ->
+                                                Toast.makeText(
+                                                    context,
+                                                    "Sign in failed: ${err.localizedMessage}",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
                                             }
                                         }
-                                    },
-                                    enabled = !isAuthLoading,
-                                    modifier = Modifier.weight(1f)
-                                ) {
+                                    }
+                                },
+                                enabled = !isAuthLoading,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (isAuthLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                } else {
                                     Icon(
-                                        Icons.Default.PersonAdd,
+                                        Icons.AutoMirrored.Filled.Login,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Sign Up")
+                                    Text("Sign In")
                                 }
                             }
                         }
