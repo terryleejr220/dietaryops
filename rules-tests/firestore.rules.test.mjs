@@ -26,6 +26,8 @@ const ACTIVE_DEVICE_A_UID = 'device-a-active';
 const INACTIVE_DEVICE_A_UID = 'device-a-inactive';
 const SCOPED_ADMIN_A_UID = 'admin-a';
 const GLOBAL_ADMIN_UID = 'global-admin';
+const PORTAL_ADMIN_A_UID = 'portal-admin-a';
+const PORTAL_ADMIN_NONE_UID = 'portal-admin-none';
 
 /** @type {import('@firebase/rules-unit-testing').RulesTestEnvironment} */
 let testEnv;
@@ -93,7 +95,9 @@ beforeEach(async () => {
     await setDoc(doc(db, 'scan_logs', 'legacy-scan'), { itemName: 'Legacy' });
 
     // Seed global admin
-    await setDoc(doc(db, 'admins', GLOBAL_ADMIN_UID), { role: 'SUPER_ADMIN', active: true });
+    await setDoc(doc(db, 'admins', GLOBAL_ADMIN_UID), { role: 'SUPER_ADMIN', active: true, companyCodes: ['*'] });
+    await setDoc(doc(db, 'admins', PORTAL_ADMIN_A_UID), { role: 'ADMIN', active: true, companyCodes: [COMPANY_A] });
+    await setDoc(doc(db, 'admins', PORTAL_ADMIN_NONE_UID), { role: 'ADMIN', active: true, companyCodes: [] });
   });
 });
 
@@ -121,7 +125,7 @@ describe('Firestore security rules', () => {
     const contexts = [
       testEnv.authenticatedContext(ACTIVE_DEVICE_A_UID),
       testEnv.authenticatedContext(SCOPED_ADMIN_A_UID),
-      testEnv.authenticatedContext(GLOBAL_ADMIN_UID, { admin: true }),
+      testEnv.authenticatedContext(GLOBAL_ADMIN_UID),
     ];
 
     for (const ctx of contexts) {
@@ -228,5 +232,39 @@ describe('Firestore security rules', () => {
     await assertSucceeds(getDocs(collection(db, 'companies', COMPANY_A, 'devices')));
     await assertSucceeds(getDocs(collection(db, 'companies', COMPANY_B, 'users')));
     await assertSucceeds(getDocs(collection(db, 'companies', COMPANY_B, 'devices')));
+  });
+
+  it('scopes portal admins by companyCodes and blocks self-promotion', async () => {
+    const aDb = testEnv.authenticatedContext(PORTAL_ADMIN_A_UID).firestore();
+
+    // Scoped to COMPA: can manage COMPA
+    await assertSucceeds(getDoc(doc(aDb, 'companies', COMPANY_A)));
+    await assertSucceeds(updateDoc(doc(aDb, 'companies', COMPANY_A), { active: true }));
+    await assertSucceeds(getDocs(collection(aDb, 'companies', COMPANY_A, 'users')));
+    await assertSucceeds(setDoc(doc(aDb, 'companies', COMPANY_A, 'users', 'TL03'), { employeeId: 'TL03', role: 'RECEIVER', active: true }));
+    await assertSucceeds(getDocs(collection(aDb, 'companies', COMPANY_A, 'devices')));
+    await assertSucceeds(setDoc(doc(aDb, 'companies', COMPANY_A, 'devices', 'dev-a-new'), { active: true, label: 'Dock A' }));
+
+    // Cannot read/write COMPB
+    await assertFails(getDoc(doc(aDb, 'companies', COMPANY_B)));
+    await assertFails(updateDoc(doc(aDb, 'companies', COMPANY_B), { active: true }));
+    await assertFails(getDocs(collection(aDb, 'companies', COMPANY_B, 'users')));
+    await assertFails(setDoc(doc(aDb, 'companies', COMPANY_B, 'users', 'X02'), { active: true }));
+    await assertFails(getDocs(collection(aDb, 'companies', COMPANY_B, 'devices')));
+    await assertFails(setDoc(doc(aDb, 'companies', COMPANY_B, 'devices', 'dev-b-new'), { active: true }));
+    await assertFails(getDoc(doc(aDb, 'companies', COMPANY_B, 'catalog', 'item-b')));
+
+    // Cannot write /admins to self-promote
+    await assertFails(setDoc(doc(aDb, 'admins', PORTAL_ADMIN_A_UID), { role: 'SUPER_ADMIN', active: true, companyCodes: ['*'] }));
+    await assertFails(updateDoc(doc(aDb, 'admins', PORTAL_ADMIN_A_UID), { companyCodes: ['*'] }));
+
+    // Empty companyCodes: denied on both companies
+    const noneDb = testEnv.authenticatedContext(PORTAL_ADMIN_NONE_UID).firestore();
+    await assertFails(getDoc(doc(noneDb, 'companies', COMPANY_A)));
+    await assertFails(getDocs(collection(noneDb, 'companies', COMPANY_A, 'users')));
+    await assertFails(setDoc(doc(noneDb, 'companies', COMPANY_A, 'users', 'X03'), { active: true }));
+    await assertFails(getDoc(doc(noneDb, 'companies', COMPANY_B)));
+    await assertFails(getDocs(collection(noneDb, 'companies', COMPANY_B, 'users')));
+    await assertFails(setDoc(doc(noneDb, 'companies', COMPANY_B, 'users', 'X04'), { active: true }));
   });
 });

@@ -7,16 +7,30 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Checks if authenticated user is an active Global Admin in /admins/{uid} or has admin claim
-    function isGlobalAdmin() {
-      return isAuthenticated() && (
-        request.auth.token.get('admin', false) == true ||
-        (
-          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true &&
-          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['SUPER_ADMIN', 'ADMIN']
-        )
-      );
+    // /admins/{uid} is the single source of truth for portal admins.
+    // No custom-claim bypass. Generic per facility: companyCodes lists the
+    // facility codes an admin may manage; ['*'] is reserved for SUPER_ADMIN.
+    function adminDoc() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function hasActiveAdminDoc() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        adminDoc().active == true;
+    }
+
+    function isSuperAdmin() {
+      return hasActiveAdminDoc() &&
+        adminDoc().role == 'SUPER_ADMIN' &&
+        '*' in adminDoc().get('companyCodes', []);
+    }
+
+    function isScopedPortalAdmin(companyCode) {
+      return hasActiveAdminDoc() &&
+        adminDoc().role in ['SUPER_ADMIN', 'ADMIN'] &&
+        ('*' in adminDoc().get('companyCodes', []) ||
+         companyCode in adminDoc().get('companyCodes', []));
     }
 
     // Helper to get company staff user data
@@ -40,7 +54,7 @@ service cloud.firestore {
 
     // Checks if user is active Admin of specified company
     function isCompanyAdmin(companyCode) {
-      return isGlobalAdmin() || (
+      return isScopedPortalAdmin(companyCode) || (
         isActiveCompanyUser(companyCode) &&
         getCompanyUserData(companyCode).role in ['SUPER_ADMIN', 'ADMIN', 'DEPT_ADMIN']
       );
@@ -53,8 +67,8 @@ service cloud.firestore {
 
     // Protected Global Admin User Profiles (Web Dashboard)
     match /admins/{userId} {
-      allow read: if isAuthenticated() && (request.auth.uid == userId || isGlobalAdmin());
-      allow write: if isGlobalAdmin();
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
+      allow write: if isSuperAdmin();
     }
 
     // Legacy root collections are explicitly denied; all data must be company-scoped
@@ -69,7 +83,8 @@ service cloud.firestore {
     // Company document & scoped collections
     match /companies/{companyCode} {
       allow read: if isCompanyMember(companyCode);
-      allow write: if isGlobalAdmin();
+      allow create, delete: if isSuperAdmin();
+      allow update: if isCompanyAdmin(companyCode);
 
       // Staff users under company: members may get by employeeId; only scoped admins list/write
       match /users/{employeeId} {
